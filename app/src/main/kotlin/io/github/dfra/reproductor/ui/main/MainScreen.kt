@@ -5,20 +5,27 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -30,8 +37,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -44,6 +53,8 @@ import io.github.dfra.reproductor.R
 import io.github.dfra.reproductor.data.MediaStoreSongRepository
 import io.github.dfra.reproductor.data.Song
 import io.github.dfra.reproductor.data.formatDuration
+import io.github.dfra.reproductor.playback.Media3PlaybackController
+import io.github.dfra.reproductor.playback.PlaybackState
 import io.github.dfra.reproductor.ui.theme.ReproductorTheme
 
 /** Permiso para leer audio: cambió de nombre en Android 13. */
@@ -54,6 +65,14 @@ private val audioPermission: String =
     Manifest.permission.READ_EXTERNAL_STORAGE
   }
 
+/** Acciones de reproducción que la pantalla puede pedir. */
+internal class PlaybackActions(
+  val onSongClick: (Song) -> Unit = {},
+  val onPlayPause: () -> Unit = {},
+  val onNext: () -> Unit = {},
+  val onPrevious: () -> Unit = {},
+)
+
 @Suppress("UNUSED_PARAMETER")
 @Composable
 fun MainScreen(
@@ -63,9 +82,13 @@ fun MainScreen(
   val context = LocalContext.current
   val appContext = context.applicationContext
   val viewModel: MainScreenViewModel = viewModel {
-    MainScreenViewModel(MediaStoreSongRepository(appContext.contentResolver))
+    MainScreenViewModel(
+      MediaStoreSongRepository(appContext.contentResolver),
+      Media3PlaybackController(appContext),
+    )
   }
   val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+  val playbackState by viewModel.playbackState.collectAsStateWithLifecycle()
   var permissionDenied by rememberSaveable { mutableStateOf(false) }
 
   val permissionLauncher =
@@ -83,8 +106,16 @@ fun MainScreen(
 
   MainScreen(
     uiState = uiState,
+    playbackState = playbackState,
     permissionDenied = permissionDenied,
     onRequestPermission = { permissionLauncher.launch(audioPermission) },
+    actions =
+      PlaybackActions(
+        onSongClick = viewModel::onSongClick,
+        onPlayPause = viewModel::onPlayPauseClick,
+        onNext = viewModel::onNextClick,
+        onPrevious = viewModel::onPreviousClick,
+      ),
     modifier = modifier,
   )
 }
@@ -96,6 +127,8 @@ internal fun MainScreen(
   permissionDenied: Boolean,
   onRequestPermission: () -> Unit,
   modifier: Modifier = Modifier,
+  playbackState: PlaybackState = PlaybackState(),
+  actions: PlaybackActions = PlaybackActions(),
 ) {
   Scaffold(
     modifier = modifier,
@@ -120,6 +153,9 @@ internal fun MainScreen(
         }
       )
     },
+    bottomBar = {
+      if (playbackState.currentSongId != null) MiniPlayer(playbackState, actions)
+    },
   ) { innerPadding ->
     when (uiState) {
       MainScreenUiState.NeedsPermission ->
@@ -134,30 +170,92 @@ internal fun MainScreen(
         if (uiState.songs.isEmpty()) {
           CenteredBox(innerPadding) { Text(stringResource(R.string.no_songs)) }
         } else {
-          SongList(uiState.songs, innerPadding)
+          SongList(
+            songs = uiState.songs,
+            currentSongId = playbackState.currentSongId,
+            onSongClick = actions.onSongClick,
+            contentPadding = innerPadding,
+          )
         }
     }
   }
 }
 
 @Composable
-private fun SongList(songs: List<Song>, contentPadding: PaddingValues) {
+private fun SongList(
+  songs: List<Song>,
+  currentSongId: Long?,
+  onSongClick: (Song) -> Unit,
+  contentPadding: PaddingValues,
+) {
   LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = contentPadding) {
-    items(songs, key = { it.id }) { song -> SongRow(song) }
+    items(songs, key = { it.id }) { song ->
+      SongRow(song, isCurrent = song.id == currentSongId, onClick = { onSongClick(song) })
+    }
   }
 }
 
 @Composable
-private fun SongRow(song: Song) {
+private fun SongRow(song: Song, isCurrent: Boolean, onClick: () -> Unit) {
   val artist = song.artist ?: stringResource(R.string.unknown_artist)
   val album = song.album ?: stringResource(R.string.unknown_album)
   ListItem(
-    headlineContent = { Text(song.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+    modifier = Modifier.clickable(onClick = onClick),
+    headlineContent = {
+      Text(
+        text = song.title,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+        fontWeight = if (isCurrent) FontWeight.SemiBold else null,
+      )
+    },
     supportingContent = {
       Text("$artist · $album", maxLines = 1, overflow = TextOverflow.Ellipsis)
     },
     trailingContent = { Text(formatDuration(song.durationMs)) },
   )
+}
+
+/** Barra inferior con la canción actual y los controles básicos. */
+@Composable
+private fun MiniPlayer(state: PlaybackState, actions: PlaybackActions) {
+  Surface(tonalElevation = 3.dp) {
+    Row(
+      modifier =
+        Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 16.dp, end = 4.dp),
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      Column(modifier = Modifier.weight(1f).padding(vertical = 10.dp)) {
+        Text(
+          text = state.title,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+          style = MaterialTheme.typography.bodyLarge,
+        )
+        Text(
+          text = state.artist ?: stringResource(R.string.unknown_artist),
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+      }
+      IconButton(onClick = actions.onPrevious) {
+        Icon(painterResource(R.drawable.ic_skip_previous), stringResource(R.string.previous))
+      }
+      IconButton(onClick = actions.onPlayPause) {
+        if (state.isPlaying) {
+          Icon(painterResource(R.drawable.ic_pause), stringResource(R.string.pause))
+        } else {
+          Icon(painterResource(R.drawable.ic_play), stringResource(R.string.play))
+        }
+      }
+      IconButton(onClick = actions.onNext, enabled = state.hasNext) {
+        Icon(painterResource(R.drawable.ic_skip_next), stringResource(R.string.next))
+      }
+    }
+  }
 }
 
 @Composable
@@ -206,6 +304,8 @@ private fun MainScreenPreview() {
         ),
       permissionDenied = false,
       onRequestPermission = {},
+      playbackState =
+        PlaybackState(currentSongId = 1, title = "Primera canción", artist = "Artista", isPlaying = true, hasNext = true),
     )
   }
 }

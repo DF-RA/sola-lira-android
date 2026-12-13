@@ -78,6 +78,10 @@ dependencies {
   androidTestImplementation(libs.androidx.test.runner)
   androidTestImplementation(libs.androidx.test.espresso.core)
 
+  // Reproducción de audio
+  implementation(libs.androidx.media3.exoplayer)
+  implementation(libs.androidx.media3.session)
+
   // Navigation
   implementation(libs.androidx.navigation3.ui)
   implementation(libs.androidx.navigation3.runtime)
