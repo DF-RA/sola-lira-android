@@ -2,26 +2,40 @@ package io.github.dfra.reproductor.ui.main
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import io.github.dfra.reproductor.data.DataRepository
-import io.github.dfra.reproductor.ui.main.MainScreenUiState.Success
-import kotlinx.coroutines.flow.SharingStarted
+import io.github.dfra.reproductor.data.Song
+import io.github.dfra.reproductor.data.SongRepository
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 
-class MainScreenViewModel(dataRepository: DataRepository) : ViewModel() {
-  val uiState: StateFlow<MainScreenUiState> =
-    dataRepository.data
-      .map<List<String>, MainScreenUiState>(::Success)
-      .catch { emit(MainScreenUiState.Error(it)) }
-      .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), MainScreenUiState.Loading)
+class MainScreenViewModel(private val songRepository: SongRepository) : ViewModel() {
+  private val _uiState = MutableStateFlow<MainScreenUiState>(MainScreenUiState.NeedsPermission)
+  val uiState: StateFlow<MainScreenUiState> = _uiState.asStateFlow()
+
+  /** Se llama cuando el permiso de audio ya está concedido. */
+  fun loadSongs() {
+    _uiState.value = MainScreenUiState.Loading
+    viewModelScope.launch {
+      _uiState.value =
+        try {
+          MainScreenUiState.Success(songRepository.loadSongs())
+        } catch (e: CancellationException) {
+          throw e
+        } catch (e: Exception) {
+          MainScreenUiState.Error(e)
+        }
+    }
+  }
 }
 
 sealed interface MainScreenUiState {
-  object Loading : MainScreenUiState
+  data object NeedsPermission : MainScreenUiState
+
+  data object Loading : MainScreenUiState
 
   data class Error(val throwable: Throwable) : MainScreenUiState
 
-  data class Success(val data: List<String>) : MainScreenUiState
+  data class Success(val songs: List<Song>) : MainScreenUiState
 }

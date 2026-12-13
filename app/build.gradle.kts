@@ -6,18 +6,19 @@ plugins {
 
 android {
   namespace = "io.github.dfra.reproductor"
-  compileSdk = 37
+  compileSdk = 36
   defaultConfig {
     applicationId = "io.github.dfra.reproductor"
     minSdk = 26
-    targetSdk = 37
+    targetSdk = 36
     versionCode = 1
     versionName = "1.0"
   }
 
   buildTypes {
     release {
-      isMinifyEnabled = false
+      isMinifyEnabled = true
+      isShrinkResources = true
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
     }
   }

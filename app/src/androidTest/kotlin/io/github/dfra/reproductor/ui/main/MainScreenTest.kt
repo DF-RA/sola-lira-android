@@ -3,6 +3,7 @@ package io.github.dfra.reproductor.ui.main
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import io.github.dfra.reproductor.data.Song
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -14,13 +15,23 @@ class MainScreenTest {
 
   @Before
   fun setup() {
-    composeTestRule.setContent { MainScreen(FAKE_DATA) }
+    composeTestRule.setContent {
+      MainScreen(
+        uiState = MainScreenUiState.Success(FAKE_SONGS),
+        permissionDenied = false,
+        onRequestPermission = {},
+      )
+    }
   }
 
   @Test
-  fun firstItem_exists() {
-    FAKE_DATA.forEach { composeTestRule.onNodeWithText("Hello $it!").assertExists() }
+  fun songs_areListed() {
+    FAKE_SONGS.forEach { composeTestRule.onNodeWithText(it.title).assertExists() }
   }
 }
 
-private val FAKE_DATA = listOf("Sample1", "Sample2", "Sample3")
+private val FAKE_SONGS =
+  listOf(
+    Song(1, "Sample1", "Artist", "Album", 1, 60_000),
+    Song(2, "Sample2", null, null, 2, 120_000),
+  )

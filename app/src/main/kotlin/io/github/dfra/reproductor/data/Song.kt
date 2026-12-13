@@ -1,0 +1,24 @@
+package io.github.dfra.reproductor.data
+
+/** Una pista de audio del teléfono, tal como la entrega el índice del sistema. */
+data class Song(
+  val id: Long,
+  val title: String,
+  val artist: String?,
+  val album: String?,
+  val albumId: Long,
+  val durationMs: Long,
+)
+
+/** Convierte milisegundos a `m:ss`, o `h:mm:ss` si pasa de una hora. */
+fun formatDuration(durationMs: Long): String {
+  val totalSeconds = (durationMs.coerceAtLeast(0) + 500) / 1000
+  val hours = totalSeconds / 3600
+  val minutes = (totalSeconds % 3600) / 60
+  val seconds = totalSeconds % 60
+  return if (hours > 0) {
+    "%d:%02d:%02d".format(hours, minutes, seconds)
+  } else {
+    "%d:%02d".format(minutes, seconds)
+  }
+}
