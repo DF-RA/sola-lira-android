@@ -59,11 +59,10 @@ class PlaybackService : MediaSessionService() {
   override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? =
     mediaSession
 
+  /** Deslizar la app para cerrarla pausa la música y detiene el servicio: cerrar es cerrar. */
   override fun onTaskRemoved(rootIntent: Intent?) {
-    val player = mediaSession?.player
-    if (player == null || !player.playWhenReady || player.mediaItemCount == 0) {
-      stopSelf()
-    }
+    mediaSession?.player?.pause()
+    stopSelf()
   }
 
   override fun onDestroy() {

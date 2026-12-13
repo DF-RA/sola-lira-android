@@ -1,12 +1,22 @@
 <resources>
     <string name="app_name">Reproductor</string>
-    <string name="songs_title">Canciones</string>
+    <string name="library_title">Biblioteca</string>
+    <string name="tab_songs">Canciones</string>
+    <string name="tab_albums">Álbumes</string>
+    <string name="tab_artists">Artistas</string>
+    <string name="tab_folders">Carpetas</string>
     <plurals name="song_count">
         <item quantity="one">%d canción</item>
         <item quantity="other">%d canciones</item>
     </plurals>
     <string name="unknown_artist">Artista desconocido</string>
     <string name="unknown_album">Álbum desconocido</string>
+    <string name="unknown_folder">Carpeta raíz</string>
+    <string name="various_artists">Varios artistas</string>
+    <string name="search_hint">Buscar canción, artista o álbum</string>
+    <string name="clear_search">Borrar búsqueda</string>
+    <string name="no_results">Sin resultados para «%s».</string>
+    <string name="back">Volver</string>
     <string name="no_songs">No se encontró música en este teléfono.</string>
     <string name="load_error">No se pudo leer la música: %s</string>
     <string name="permission_rationale">Para mostrar tu música, la app necesita permiso para leer los archivos de audio del teléfono.</string>

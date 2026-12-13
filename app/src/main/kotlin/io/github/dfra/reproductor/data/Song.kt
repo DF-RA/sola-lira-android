@@ -8,6 +8,10 @@ data class Song(
   val album: String?,
   val albumId: Long,
   val durationMs: Long,
+  /** Posición en el álbum; MediaStore la entrega como disco × 1000 + pista. 0 si no se sabe. */
+  val track: Int = 0,
+  /** Carpeta que contiene el archivo, sin barra final. Vacía si no se sabe. */
+  val folder: String = "",
 )
 
 /** Convierte milisegundos a `m:ss`, o `h:mm:ss` si pasa de una hora. */

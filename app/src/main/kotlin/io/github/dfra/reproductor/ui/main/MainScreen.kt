@@ -3,13 +3,13 @@ package io.github.dfra.reproductor.ui.main
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -24,14 +24,18 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -50,9 +54,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.NavKey
 import io.github.dfra.reproductor.R
+import io.github.dfra.reproductor.data.Library
 import io.github.dfra.reproductor.data.MediaStoreSongRepository
 import io.github.dfra.reproductor.data.Song
+import io.github.dfra.reproductor.data.SongGroup
 import io.github.dfra.reproductor.data.formatDuration
+import io.github.dfra.reproductor.data.searchSongs
 import io.github.dfra.reproductor.playback.Media3PlaybackController
 import io.github.dfra.reproductor.playback.PlaybackState
 import io.github.dfra.reproductor.ui.theme.ReproductorTheme
@@ -65,9 +72,13 @@ private val audioPermission: String =
     Manifest.permission.READ_EXTERNAL_STORAGE
   }
 
-/** Acciones de reproducción que la pantalla puede pedir. */
-internal class PlaybackActions(
-  val onSongClick: (Song) -> Unit = {},
+/** Lo que la pantalla puede pedir. */
+internal class ScreenActions(
+  val onSongClick: (Song, List<Song>) -> Unit = { _, _ -> },
+  val onGroupClick: (SongGroup) -> Unit = {},
+  val onTabSelected: (LibraryTab) -> Unit = {},
+  val onQueryChange: (String) -> Unit = {},
+  val onBack: () -> Unit = {},
   val onPlayPause: () -> Unit = {},
   val onNext: () -> Unit = {},
   val onPrevious: () -> Unit = {},
@@ -88,6 +99,7 @@ fun MainScreen(
     )
   }
   val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+  val browsing by viewModel.browsing.collectAsStateWithLifecycle()
   val playbackState by viewModel.playbackState.collectAsStateWithLifecycle()
   var permissionDenied by rememberSaveable { mutableStateOf(false) }
 
@@ -104,19 +116,31 @@ fun MainScreen(
     if (granted && uiState is MainScreenUiState.NeedsPermission) viewModel.loadSongs()
   }
 
+  BackHandler(enabled = browsing.openGroup != null || browsing.query.isNotEmpty()) {
+    viewModel.onBack()
+  }
+
+  val actions = remember(viewModel) {
+    ScreenActions(
+      onSongClick = viewModel::onSongClick,
+      onGroupClick = viewModel::onGroupClick,
+      onTabSelected = viewModel::onTabSelected,
+      onQueryChange = viewModel::onQueryChange,
+      onBack = viewModel::onBack,
+      onPlayPause = viewModel::onPlayPauseClick,
+      onNext = viewModel::onNextClick,
+      onPrevious = viewModel::onPreviousClick,
+    )
+  }
+
   MainScreen(
     uiState = uiState,
-    playbackState = playbackState,
     permissionDenied = permissionDenied,
     onRequestPermission = { permissionLauncher.launch(audioPermission) },
-    actions =
-      PlaybackActions(
-        onSongClick = viewModel::onSongClick,
-        onPlayPause = viewModel::onPlayPauseClick,
-        onNext = viewModel::onNextClick,
-        onPrevious = viewModel::onPreviousClick,
-      ),
     modifier = modifier,
+    browsing = browsing,
+    playbackState = playbackState,
+    actions = actions,
   )
 }
 
@@ -127,70 +151,137 @@ internal fun MainScreen(
   permissionDenied: Boolean,
   onRequestPermission: () -> Unit,
   modifier: Modifier = Modifier,
+  browsing: Browsing = Browsing(),
   playbackState: PlaybackState = PlaybackState(),
-  actions: PlaybackActions = PlaybackActions(),
+  actions: ScreenActions = ScreenActions(),
 ) {
+  val openGroup = browsing.openGroup
   Scaffold(
     modifier = modifier,
     topBar = {
       TopAppBar(
         title = {
-          Column {
-            Text(stringResource(R.string.songs_title))
-            if (uiState is MainScreenUiState.Success) {
-              Text(
-                text =
-                  pluralStringResource(
-                    R.plurals.song_count,
-                    uiState.songs.size,
-                    uiState.songs.size,
-                  ),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-              )
+          Text(
+            text =
+              if (openGroup == null) stringResource(R.string.library_title) else groupTitle(openGroup),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+          )
+        },
+        navigationIcon = {
+          if (openGroup != null) {
+            IconButton(onClick = actions.onBack) {
+              Icon(painterResource(R.drawable.ic_arrow_back), stringResource(R.string.back))
             }
           }
-        }
+        },
       )
     },
     bottomBar = {
       if (playbackState.currentSongId != null) MiniPlayer(playbackState, actions)
     },
   ) { innerPadding ->
-    when (uiState) {
-      MainScreenUiState.NeedsPermission ->
-        PermissionRequest(permissionDenied, onRequestPermission, innerPadding)
-      MainScreenUiState.Loading ->
-        CenteredBox(innerPadding) { CircularProgressIndicator() }
-      is MainScreenUiState.Error ->
-        CenteredBox(innerPadding) {
-          Text(stringResource(R.string.load_error, uiState.throwable.message.orEmpty()))
-        }
-      is MainScreenUiState.Success ->
-        if (uiState.songs.isEmpty()) {
-          CenteredBox(innerPadding) { Text(stringResource(R.string.no_songs)) }
-        } else {
-          SongList(
-            songs = uiState.songs,
-            currentSongId = playbackState.currentSongId,
-            onSongClick = actions.onSongClick,
-            contentPadding = innerPadding,
-          )
-        }
+    Box(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
+      when (uiState) {
+        MainScreenUiState.NeedsPermission -> PermissionRequest(permissionDenied, onRequestPermission)
+        MainScreenUiState.Loading -> Centered { CircularProgressIndicator() }
+        is MainScreenUiState.Error ->
+          Centered {
+            Text(stringResource(R.string.load_error, uiState.throwable.message.orEmpty()))
+          }
+        is MainScreenUiState.Success ->
+          if (uiState.library.songs.isEmpty()) {
+            Centered { Text(stringResource(R.string.no_songs)) }
+          } else if (openGroup != null) {
+            SongList(openGroup.songs, playbackState.currentSongId, actions.onSongClick)
+          } else {
+            LibraryContent(uiState.library, browsing, playbackState.currentSongId, actions)
+          }
+      }
     }
   }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SongList(
-  songs: List<Song>,
+private fun LibraryContent(
+  library: Library,
+  browsing: Browsing,
   currentSongId: Long?,
-  onSongClick: (Song) -> Unit,
-  contentPadding: PaddingValues,
+  actions: ScreenActions,
 ) {
-  LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = contentPadding) {
+  Column(modifier = Modifier.fillMaxSize()) {
+    OutlinedTextField(
+      value = browsing.query,
+      onValueChange = actions.onQueryChange,
+      modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+      singleLine = true,
+      placeholder = { Text(stringResource(R.string.search_hint)) },
+      trailingIcon = {
+        if (browsing.query.isNotEmpty()) {
+          IconButton(onClick = { actions.onQueryChange("") }) {
+            Icon(painterResource(R.drawable.ic_close), stringResource(R.string.clear_search))
+          }
+        }
+      },
+    )
+
+    if (browsing.query.isNotBlank()) {
+      val results = remember(library.songs, browsing.query) { searchSongs(library.songs, browsing.query) }
+      if (results.isEmpty()) {
+        Centered { Text(stringResource(R.string.no_results, browsing.query.trim())) }
+      } else {
+        SongList(results, currentSongId, actions.onSongClick)
+      }
+      return@Column
+    }
+
+    // Desplazable: cada pestaña mide lo que su texto, así ninguno se corta en pantallas angostas.
+    PrimaryScrollableTabRow(selectedTabIndex = browsing.tab.ordinal, edgePadding = 8.dp) {
+      LibraryTab.entries.forEach { tab ->
+        Tab(
+          selected = tab == browsing.tab,
+          onClick = { actions.onTabSelected(tab) },
+          text = { Text(stringResource(tab.labelRes), maxLines = 1) },
+        )
+      }
+    }
+
+    when (browsing.tab) {
+      LibraryTab.SONGS -> SongList(library.songs, currentSongId, actions.onSongClick)
+      LibraryTab.ALBUMS -> GroupList(library.albums, actions.onGroupClick)
+      LibraryTab.ARTISTS -> GroupList(library.artists, actions.onGroupClick)
+      LibraryTab.FOLDERS -> GroupList(library.folders, actions.onGroupClick)
+    }
+  }
+}
+
+private val LibraryTab.labelRes: Int
+  get() =
+    when (this) {
+      LibraryTab.SONGS -> R.string.tab_songs
+      LibraryTab.ALBUMS -> R.string.tab_albums
+      LibraryTab.ARTISTS -> R.string.tab_artists
+      LibraryTab.FOLDERS -> R.string.tab_folders
+    }
+
+/** Nombre de un grupo, con el texto de "desconocido" que corresponde a su tipo. */
+@Composable
+private fun groupTitle(group: SongGroup): String =
+  group.title
+    ?: stringResource(
+      when {
+        group.key.startsWith("album:") -> R.string.unknown_album
+        group.key.startsWith("artist:") -> R.string.unknown_artist
+        else -> R.string.unknown_folder
+      }
+    )
+
+@Composable
+private fun SongList(songs: List<Song>, currentSongId: Long?, onSongClick: (Song, List<Song>) -> Unit) {
+  LazyColumn(modifier = Modifier.fillMaxSize()) {
     items(songs, key = { it.id }) { song ->
-      SongRow(song, isCurrent = song.id == currentSongId, onClick = { onSongClick(song) })
+      SongRow(song, isCurrent = song.id == currentSongId, onClick = { onSongClick(song, songs) })
     }
   }
 }
@@ -217,9 +308,35 @@ private fun SongRow(song: Song, isCurrent: Boolean, onClick: () -> Unit) {
   )
 }
 
+@Composable
+private fun GroupList(groups: List<SongGroup>, onGroupClick: (SongGroup) -> Unit) {
+  LazyColumn(modifier = Modifier.fillMaxSize()) {
+    items(groups, key = { it.key }) { group ->
+      val count = pluralStringResource(R.plurals.song_count, group.songs.size, group.songs.size)
+      val detail =
+        when {
+          group.isVariousArtists -> stringResource(R.string.various_artists)
+          group.key.startsWith("album:") -> group.subtitle ?: stringResource(R.string.unknown_artist)
+          else -> group.subtitle
+        }
+      ListItem(
+        modifier = Modifier.clickable { onGroupClick(group) },
+        headlineContent = { Text(groupTitle(group), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        supportingContent = {
+          Text(
+            text = if (detail == null) count else "$detail · $count",
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+          )
+        },
+      )
+    }
+  }
+}
+
 /** Barra inferior con la canción actual y los controles básicos. */
 @Composable
-private fun MiniPlayer(state: PlaybackState, actions: PlaybackActions) {
+private fun MiniPlayer(state: PlaybackState, actions: ScreenActions) {
   Surface(tonalElevation = 3.dp) {
     Row(
       modifier =
@@ -259,13 +376,9 @@ private fun MiniPlayer(state: PlaybackState, actions: PlaybackActions) {
 }
 
 @Composable
-private fun PermissionRequest(
-  denied: Boolean,
-  onRequestPermission: () -> Unit,
-  contentPadding: PaddingValues,
-) {
+private fun PermissionRequest(denied: Boolean, onRequestPermission: () -> Unit) {
   Column(
-    modifier = Modifier.fillMaxSize().padding(contentPadding).padding(24.dp),
+    modifier = Modifier.fillMaxSize().padding(24.dp),
     verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
     horizontalAlignment = Alignment.CenterHorizontally,
   ) {
@@ -281,11 +394,8 @@ private fun PermissionRequest(
 }
 
 @Composable
-private fun CenteredBox(contentPadding: PaddingValues, content: @Composable () -> Unit) {
-  Box(
-    modifier = Modifier.fillMaxSize().padding(contentPadding).padding(24.dp),
-    contentAlignment = Alignment.Center,
-  ) {
+private fun Centered(content: @Composable () -> Unit) {
+  Box(modifier = Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
     content()
   }
 }
@@ -297,9 +407,11 @@ private fun MainScreenPreview() {
     MainScreen(
       uiState =
         MainScreenUiState.Success(
-          listOf(
-            Song(1, "Primera canción", "Artista", "Álbum", 1, 215_000),
-            Song(2, "Segunda canción", null, null, 2, 3_725_000),
+          Library.from(
+            listOf(
+              Song(1, "Primera canción", "Artista", "Álbum", 1, 215_000),
+              Song(2, "Segunda canción", null, null, 2, 3_725_000),
+            )
           )
         ),
       permissionDenied = false,

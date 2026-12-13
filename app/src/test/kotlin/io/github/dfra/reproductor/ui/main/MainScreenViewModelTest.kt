@@ -1,5 +1,6 @@
 package io.github.dfra.reproductor.ui.main
 
+import io.github.dfra.reproductor.data.Library
 import io.github.dfra.reproductor.data.Song
 import io.github.dfra.reproductor.data.SongRepository
 import io.github.dfra.reproductor.data.formatDuration
@@ -38,10 +39,10 @@ class MainScreenViewModelTest {
   }
 
   @Test
-  fun loadSongs_showsSongsFromRepository() = runTest {
+  fun loadSongs_showsClassifiedLibrary() = runTest {
     val viewModel = MainScreenViewModel(FakeSongRepository(), FakePlayback())
     viewModel.loadSongs()
-    assertEquals(MainScreenUiState.Success(SAMPLE), viewModel.uiState.value)
+    assertEquals(MainScreenUiState.Success(Library.from(SAMPLE)), viewModel.uiState.value)
   }
 
   @Test
@@ -52,21 +53,35 @@ class MainScreenViewModelTest {
   }
 
   @Test
-  fun onSongClick_playsWholeListFromThatSong() = runTest {
+  fun onSongClick_playsTheShownListFromThatSong() {
     val playback = FakePlayback()
     val viewModel = MainScreenViewModel(FakeSongRepository(), playback)
-    viewModel.loadSongs()
-    viewModel.onSongClick(SAMPLE[1])
+    viewModel.onSongClick(SAMPLE[1], SAMPLE)
     assertEquals(SAMPLE, playback.queue)
     assertEquals(1, playback.startIndex)
   }
 
   @Test
-  fun onSongClick_beforeSongsLoad_doesNothing() {
+  fun onSongClick_withSongOutsideTheList_doesNothing() {
     val playback = FakePlayback()
     val viewModel = MainScreenViewModel(FakeSongRepository(), playback)
-    viewModel.onSongClick(SAMPLE[0])
+    viewModel.onSongClick(SAMPLE[1], SAMPLE.take(1))
     assertNull(playback.queue)
+  }
+
+  @Test
+  fun onBack_closesOpenGroupFirst_thenClearsSearch() = runTest {
+    val viewModel = MainScreenViewModel(FakeSongRepository(), FakePlayback())
+    val album = Library.from(SAMPLE).albums.first()
+    viewModel.onQueryChange("algo")
+    viewModel.onGroupClick(album)
+
+    viewModel.onBack()
+    assertNull(viewModel.browsing.value.openGroup)
+    assertEquals("algo", viewModel.browsing.value.query)
+
+    viewModel.onBack()
+    assertEquals("", viewModel.browsing.value.query)
   }
 
   @Test

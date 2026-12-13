@@ -15,12 +15,17 @@ class MediaStoreSongRepository(private val contentResolver: ContentResolver) : S
 
   override suspend fun loadSongs(): List<Song> =
     withContext(Dispatchers.IO) {
+      val hasRelativePath = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
       val collection =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        if (hasRelativePath) {
           MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL)
         } else {
           MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
         }
+      // Desde Android 10 el índice da la carpeta; antes solo la ruta completa del archivo.
+      @Suppress("DEPRECATION")
+      val pathColumn =
+        if (hasRelativePath) MediaStore.Audio.Media.RELATIVE_PATH else MediaStore.Audio.Media.DATA
       val projection =
         arrayOf(
           MediaStore.Audio.Media._ID,
@@ -29,6 +34,8 @@ class MediaStoreSongRepository(private val contentResolver: ContentResolver) : S
           MediaStore.Audio.Media.ALBUM,
           MediaStore.Audio.Media.ALBUM_ID,
           MediaStore.Audio.Media.DURATION,
+          MediaStore.Audio.Media.TRACK,
+          pathColumn,
         )
       val songs = ArrayList<Song>()
       contentResolver
@@ -46,8 +53,11 @@ class MediaStoreSongRepository(private val contentResolver: ContentResolver) : S
           val albumCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM)
           val albumIdCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM_ID)
           val durationCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
+          val trackCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.TRACK)
+          val pathCol = cursor.getColumnIndexOrThrow(pathColumn)
           songs.ensureCapacity(cursor.count)
           while (cursor.moveToNext()) {
+            val path = cursor.getString(pathCol).orEmpty()
             songs +=
               Song(
                 id = cursor.getLong(idCol),
@@ -56,6 +66,8 @@ class MediaStoreSongRepository(private val contentResolver: ContentResolver) : S
                 album = cursor.getString(albumCol).knownOrNull(),
                 albumId = cursor.getLong(albumIdCol),
                 durationMs = cursor.getLong(durationCol),
+                track = cursor.getInt(trackCol),
+                folder = if (hasRelativePath) path.trimEnd('/') else path.substringBeforeLast('/', ""),
               )
           }
         }

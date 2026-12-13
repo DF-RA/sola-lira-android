@@ -17,7 +17,7 @@ class MainScreenTest {
   fun setup() {
     composeTestRule.setContent {
       MainScreen(
-        uiState = MainScreenUiState.Success(FAKE_SONGS),
+        uiState = MainScreenUiState.Success(io.github.dfra.reproductor.data.Library.from(FAKE_SONGS)),
         permissionDenied = false,
         onRequestPermission = {},
       )
