@@ -1,9 +1,17 @@
 package io.github.dfra.reproductor.ui.main
 
+import io.github.dfra.reproductor.data.FAVORITES_KEY
 import io.github.dfra.reproductor.data.Library
+import io.github.dfra.reproductor.data.Playlist
+import io.github.dfra.reproductor.data.PlaylistData
+import io.github.dfra.reproductor.data.PlaylistRepository
 import io.github.dfra.reproductor.data.Song
 import io.github.dfra.reproductor.data.SongRepository
 import io.github.dfra.reproductor.data.formatDuration
+import io.github.dfra.reproductor.data.movedIndex
+import io.github.dfra.reproductor.data.playlistIdOf
+import io.github.dfra.reproductor.data.playlistKey
+import io.github.dfra.reproductor.data.resolveGroup
 import io.github.dfra.reproductor.playback.PlaybackController
 import io.github.dfra.reproductor.playback.PlaybackState
 import kotlinx.coroutines.Dispatchers
@@ -32,22 +40,27 @@ class MainScreenViewModelTest {
     Dispatchers.resetMain()
   }
 
+  private fun viewModel(
+    songs: FakeSongRepository = FakeSongRepository(),
+    playback: FakePlayback = FakePlayback(),
+    playlists: FakePlaylists = FakePlaylists(),
+  ) = MainScreenViewModel(songs, playback, playlists)
+
   @Test
   fun uiState_startsWaitingForPermission() {
-    val viewModel = MainScreenViewModel(FakeSongRepository(), FakePlayback())
-    assertEquals(MainScreenUiState.NeedsPermission, viewModel.uiState.value)
+    assertEquals(MainScreenUiState.NeedsPermission, viewModel().uiState.value)
   }
 
   @Test
   fun loadSongs_showsClassifiedLibrary() = runTest {
-    val viewModel = MainScreenViewModel(FakeSongRepository(), FakePlayback())
+    val viewModel = viewModel()
     viewModel.loadSongs()
     assertEquals(MainScreenUiState.Success(Library.from(SAMPLE)), viewModel.uiState.value)
   }
 
   @Test
   fun loadSongs_reportsRepositoryFailure() = runTest {
-    val viewModel = MainScreenViewModel(FakeSongRepository(fail = true), FakePlayback())
+    val viewModel = viewModel(songs = FakeSongRepository(fail = true))
     viewModel.loadSongs()
     assertTrue(viewModel.uiState.value is MainScreenUiState.Error)
   }
@@ -55,8 +68,7 @@ class MainScreenViewModelTest {
   @Test
   fun onSongClick_playsTheShownListFromThatSong() {
     val playback = FakePlayback()
-    val viewModel = MainScreenViewModel(FakeSongRepository(), playback)
-    viewModel.onSongClick(SAMPLE[1], SAMPLE)
+    viewModel(playback = playback).onSongClick(SAMPLE[1], SAMPLE)
     assertEquals(SAMPLE, playback.queue)
     assertEquals(1, playback.startIndex)
   }
@@ -64,24 +76,97 @@ class MainScreenViewModelTest {
   @Test
   fun onSongClick_withSongOutsideTheList_doesNothing() {
     val playback = FakePlayback()
-    val viewModel = MainScreenViewModel(FakeSongRepository(), playback)
-    viewModel.onSongClick(SAMPLE[1], SAMPLE.take(1))
+    viewModel(playback = playback).onSongClick(SAMPLE[1], SAMPLE.take(1))
     assertNull(playback.queue)
   }
 
   @Test
-  fun onBack_closesOpenGroupFirst_thenClearsSearch() = runTest {
-    val viewModel = MainScreenViewModel(FakeSongRepository(), FakePlayback())
-    val album = Library.from(SAMPLE).albums.first()
+  fun onBack_closesOpenGroupFirst_thenClearsSearch() {
+    val viewModel = viewModel()
     viewModel.onQueryChange("algo")
-    viewModel.onGroupClick(album)
+    viewModel.onGroupClick("album:10")
 
     viewModel.onBack()
-    assertNull(viewModel.browsing.value.openGroup)
+    assertNull(viewModel.browsing.value.openKey)
     assertEquals("algo", viewModel.browsing.value.query)
 
     viewModel.onBack()
     assertEquals("", viewModel.browsing.value.query)
+  }
+
+  @Test
+  fun onToggleFavorite_addsThenRemoves() = runTest {
+    val viewModel = viewModel()
+    viewModel.onToggleFavorite(SAMPLE[0])
+    assertEquals(listOf("Music/a.mp3"), viewModel.playlists.value.favorites)
+    viewModel.onToggleFavorite(SAMPLE[0])
+    assertTrue(viewModel.playlists.value.favorites.isEmpty())
+  }
+
+  @Test
+  fun onCreatePlaylist_trimsName_ignoresBlank_andCanStartWithASong() = runTest {
+    val viewModel = viewModel()
+    viewModel.onCreatePlaylist("   ")
+    assertTrue(viewModel.playlists.value.playlists.isEmpty())
+
+    viewModel.onCreatePlaylist("  Viaje  ", SAMPLE[1])
+    val created = viewModel.playlists.value.playlists.single()
+    assertEquals("Viaje", created.name)
+    assertEquals(listOf("Music/b.mp3"), created.paths)
+  }
+
+  @Test
+  fun onDeletePlaylist_closesItIfOpen() = runTest {
+    val viewModel = viewModel()
+    viewModel.onCreatePlaylist("Viaje")
+    val id = viewModel.playlists.value.playlists.single().id
+    viewModel.onGroupClick(playlistKey(id))
+
+    viewModel.onDeletePlaylist(id)
+
+    assertNull(viewModel.browsing.value.openKey)
+    assertTrue(viewModel.playlists.value.playlists.isEmpty())
+  }
+
+  @Test
+  fun playlist_keepsOrder_movesAndRemovesSongs() = runTest {
+    val viewModel = viewModel()
+    viewModel.onCreatePlaylist("Viaje")
+    val id = viewModel.playlists.value.playlists.single().id
+    viewModel.onAddToPlaylist(id, SAMPLE[0])
+    viewModel.onAddToPlaylist(id, SAMPLE[1])
+    viewModel.onAddToPlaylist(id, SAMPLE[0])
+    assertEquals(listOf("Music/a.mp3", "Music/b.mp3"), viewModel.playlists.value.playlists.single().paths)
+
+    viewModel.onMoveInPlaylist(id, SAMPLE[1], -1)
+    assertEquals(listOf("Music/b.mp3", "Music/a.mp3"), viewModel.playlists.value.playlists.single().paths)
+
+    viewModel.onRemoveFromPlaylist(id, SAMPLE[1])
+    assertEquals(listOf("Music/a.mp3"), viewModel.playlists.value.playlists.single().paths)
+  }
+
+  @Test
+  fun resolveGroup_followsStoredOrder_andSkipsFilesThatAreGone() {
+    val library = Library.from(SAMPLE)
+    val data =
+      PlaylistData(
+        favorites = listOf("Music/b.mp3", "Music/borrado.mp3"),
+        playlists = listOf(Playlist(7, "Viaje", listOf("Music/b.mp3", "Music/a.mp3"))),
+      )
+    assertEquals(listOf(2L), resolveGroup(FAVORITES_KEY, library, data)?.songs?.map { it.id })
+    assertEquals(listOf(2L, 1L), resolveGroup(playlistKey(7), library, data)?.songs?.map { it.id })
+    assertNull(resolveGroup(playlistKey(99), library, data))
+    assertEquals("Album", resolveGroup("album:10", library, data)?.title)
+  }
+
+  @Test
+  fun playlistKeys_andMoves() {
+    assertEquals(7L, playlistIdOf(playlistKey(7)))
+    assertNull(playlistIdOf(FAVORITES_KEY))
+    assertNull(playlistIdOf("album:3"))
+    assertEquals(0, movedIndex(0, -1, 3))
+    assertEquals(2, movedIndex(2, 1, 3))
+    assertEquals(1, movedIndex(0, 1, 3))
   }
 
   @Test
@@ -97,8 +182,8 @@ class MainScreenViewModelTest {
 
 private val SAMPLE =
   listOf(
-    Song(1, "Sample", "Artist", "Album", 10, 215_000),
-    Song(2, "Other", null, null, 11, 100_000),
+    Song(1, "Sample", "Artist", "Album", 10, 215_000, folder = "Music", fileName = "a.mp3"),
+    Song(2, "Other", null, null, 11, 100_000, folder = "Music", fileName = "b.mp3"),
   )
 
 private class FakeSongRepository(private val fail: Boolean = false) : SongRepository {
@@ -125,4 +210,47 @@ private class FakePlayback : PlaybackController {
   override fun previous() {}
 
   override fun release() {}
+}
+
+/** Listas en memoria con las mismas reglas que la base real. */
+private class FakePlaylists : PlaylistRepository {
+  private val favorites = mutableListOf<String>()
+  private val lists = LinkedHashMap<Long, Pair<String, MutableList<String>>>()
+  private var nextId = 1L
+
+  override suspend fun load() =
+    PlaylistData(favorites.toList(), lists.map { (id, v) -> Playlist(id, v.first, v.second.toList()) })
+
+  override suspend fun setFavorite(path: String, isFavorite: Boolean) {
+    favorites.remove(path)
+    if (isFavorite) favorites.add(0, path)
+  }
+
+  override suspend fun createPlaylist(name: String): Long {
+    lists[nextId] = name to mutableListOf()
+    return nextId++
+  }
+
+  override suspend fun renamePlaylist(id: Long, name: String) {
+    lists[id]?.let { lists[id] = name to it.second }
+  }
+
+  override suspend fun deletePlaylist(id: Long) {
+    lists.remove(id)
+  }
+
+  override suspend fun addSong(playlistId: Long, path: String) {
+    lists[playlistId]?.second?.let { if (path !in it) it += path }
+  }
+
+  override suspend fun removeSong(playlistId: Long, path: String) {
+    lists[playlistId]?.second?.remove(path)
+  }
+
+  override suspend fun moveSong(playlistId: Long, path: String, delta: Int) {
+    val paths = lists[playlistId]?.second ?: return
+    val from = paths.indexOf(path)
+    if (from < 0) return
+    paths.add(movedIndex(from, delta, paths.size), paths.removeAt(from))
+  }
 }

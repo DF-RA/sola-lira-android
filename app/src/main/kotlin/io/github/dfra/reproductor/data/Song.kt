@@ -12,7 +12,13 @@ data class Song(
   val track: Int = 0,
   /** Carpeta que contiene el archivo, sin barra final. Vacía si no se sabe. */
   val folder: String = "",
-)
+  /** Nombre del archivo con su extensión. */
+  val fileName: String = "",
+) {
+  /** Carpeta y nombre de archivo: identifica la canción aunque el sistema le cambie el id. */
+  val path: String
+    get() = if (folder.isEmpty()) fileName else "$folder/$fileName"
+}
 
 /** Convierte milisegundos a `m:ss`, o `h:mm:ss` si pasa de una hora. */
 fun formatDuration(durationMs: Long): String {

@@ -35,6 +35,7 @@ class MediaStoreSongRepository(private val contentResolver: ContentResolver) : S
           MediaStore.Audio.Media.ALBUM_ID,
           MediaStore.Audio.Media.DURATION,
           MediaStore.Audio.Media.TRACK,
+          MediaStore.Audio.Media.DISPLAY_NAME,
           pathColumn,
         )
       val songs = ArrayList<Song>()
@@ -54,6 +55,7 @@ class MediaStoreSongRepository(private val contentResolver: ContentResolver) : S
           val albumIdCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM_ID)
           val durationCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
           val trackCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.TRACK)
+          val nameCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DISPLAY_NAME)
           val pathCol = cursor.getColumnIndexOrThrow(pathColumn)
           songs.ensureCapacity(cursor.count)
           while (cursor.moveToNext()) {
@@ -68,6 +70,7 @@ class MediaStoreSongRepository(private val contentResolver: ContentResolver) : S
                 durationMs = cursor.getLong(durationCol),
                 track = cursor.getInt(trackCol),
                 folder = if (hasRelativePath) path.trimEnd('/') else path.substringBeforeLast('/', ""),
+                fileName = cursor.getString(nameCol).orEmpty(),
               )
           }
         }
