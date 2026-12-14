@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -45,7 +46,6 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.Scaffold
@@ -74,6 +74,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.platform.LocalFocusManager
@@ -367,7 +368,7 @@ internal fun MainScreen(
         if (playbackState.currentSongId != null) {
           MiniPlayer(playbackState, actions, applyNavigationPadding = !showNavigation)
         }
-        if (showNavigation) LibraryNavigationBar(browsing.tab, view.navLabels, actions)
+        if (showNavigation) LibraryNavigationBar(browsing, view.navLabels, actions)
       }
     },
   ) { innerPadding ->
@@ -536,11 +537,6 @@ private fun LibraryContent(
       PrimaryScrollableTabRow(selectedTabIndex = browsing.tab.ordinal, edgePadding = 8.dp) {
         LibraryTab.entries.forEach { tab -> LibraryTabItem(tab, browsing.tab, actions) }
       }
-    } else if (browsing.tab in MORE_TABS) {
-      // Con la barra inferior, "Más" agrupa los apartados que no caben en ella.
-      PrimaryTabRow(selectedTabIndex = MORE_TABS.indexOf(browsing.tab)) {
-        MORE_TABS.forEach { tab -> LibraryTabItem(tab, browsing.tab, actions) }
-      }
     }
 
     when (browsing.tab) {
@@ -567,9 +563,6 @@ private fun LibraryContent(
   }
 }
 
-/** Apartados que, con la barra inferior, quedan dentro de "Más". */
-private val MORE_TABS = listOf(LibraryTab.GENRES, LibraryTab.FOLDERS)
-
 @Composable
 private fun LibraryTabItem(tab: LibraryTab, current: LibraryTab, actions: ScreenActions) {
   Tab(
@@ -581,55 +574,100 @@ private fun LibraryTabItem(tab: LibraryTab, current: LibraryTab, actions: Screen
   )
 }
 
-private class NavDestination(val tab: LibraryTab, val icon: Int, val label: Int)
-
-private val NAV_DESTINATIONS =
-  listOf(
-    // "Explorar" agrupa géneros y carpetas; va primero, con nombre propio.
-    NavDestination(LibraryTab.GENRES, R.drawable.ic_explore, R.string.nav_explore),
-    NavDestination(LibraryTab.SONGS, R.drawable.ic_music_note, R.string.tab_songs),
-    NavDestination(LibraryTab.ALBUMS, R.drawable.ic_album, R.string.tab_albums),
-    NavDestination(LibraryTab.ARTISTS, R.drawable.ic_person, R.string.tab_artists),
-    NavDestination(LibraryTab.PLAYLISTS, R.drawable.ic_queue_music, R.string.tab_playlists),
-    NavDestination(LibraryTab.FAVORITES, R.drawable.ic_favorite, R.string.favorites),
-  )
+private val LibraryTab.iconRes: Int
+  get() =
+    when (this) {
+      LibraryTab.SONGS -> R.drawable.ic_music_note
+      LibraryTab.ALBUMS -> R.drawable.ic_album
+      LibraryTab.ARTISTS -> R.drawable.ic_person
+      LibraryTab.GENRES -> R.drawable.ic_label
+      LibraryTab.FOLDERS -> R.drawable.ic_explore
+      LibraryTab.PLAYLISTS -> R.drawable.ic_queue_music
+      LibraryTab.FAVORITES -> R.drawable.ic_favorite
+    }
 
 /**
- * Navegación principal en la parte baja de la pantalla, al alcance del pulgar. Según [labels], el
- * nombre se ve en todos los apartados, solo en el activo o en ninguno; sin nombre visible, el
- * icono lo conserva para el lector de pantalla.
+ * Navegación principal en la parte baja de la pantalla, al alcance del pulgar. Cuatro apartados:
+ * Explorar (carpetas), la música, Listas y Favoritas. El de música lleva dentro las cuatro formas
+ * de verla; tocarlo estando ya en él abre hacia arriba el menú para cambiar de una a otra.
  */
 @Composable
-private fun LibraryNavigationBar(current: LibraryTab, labels: NavLabels, actions: ScreenActions) {
+private fun LibraryNavigationBar(browsing: Browsing, labels: NavLabels, actions: ScreenActions) {
+  var isMusicMenuOpen by remember { mutableStateOf(false) }
+  val isInMusic = browsing.tab in MUSIC_TABS
   NavigationBar {
-    NAV_DESTINATIONS.forEach { destination ->
-      val isSelected = destination.tab == current || (destination.tab == LibraryTab.GENRES && current in MORE_TABS)
-      val name = stringResource(destination.label)
-      NavigationBarItem(
-        selected = isSelected,
-        onClick = { actions.onTabSelected(destination.tab) },
-        icon = {
-          Icon(painterResource(destination.icon), contentDescription = if (labels == NavLabels.NONE) name else null)
-        },
-        label =
-          if (labels == NavLabels.NONE) {
-            null
-          } else {
-            {
-              Text(
-                text = name,
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis,
-                // Con seis apartados y todos los nombres a la vista, la letra baja un punto para que quepan con margen.
-                style = if (labels == NavLabels.ALWAYS) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium,
-              )
-            }
-          },
-        alwaysShowLabel = labels == NavLabels.ALWAYS,
-      )
+    NavItem(LibraryTab.FOLDERS, R.string.nav_explore, browsing.tab == LibraryTab.FOLDERS, labels) {
+      actions.onTabSelected(LibraryTab.FOLDERS)
+    }
+    // La música: entra a la última vista usada; si ya estás dentro, abre el menú de vistas.
+    NavItem(
+      tab = browsing.musicTab,
+      label = browsing.musicTab.labelRes,
+      isSelected = isInMusic,
+      labels = labels,
+      onClickLabel = if (isInMusic) R.string.change_music_view else null,
+      menu = {
+        DropdownMenu(expanded = isMusicMenuOpen, onDismissRequest = { isMusicMenuOpen = false }) {
+          // De abajo arriba, de la unidad más pequeña a la que más agrupa: canción, álbum, artista, género.
+          MUSIC_TABS.asReversed().forEach { tab ->
+            DropdownMenuItem(
+              text = { Text(stringResource(tab.labelRes)) },
+              leadingIcon = { Icon(painterResource(tab.iconRes), contentDescription = null) },
+              trailingIcon = {
+                if (tab == browsing.tab) Icon(painterResource(R.drawable.ic_check), stringResource(R.string.selected))
+              },
+              onClick = {
+                isMusicMenuOpen = false
+                actions.onTabSelected(tab)
+              },
+            )
+          }
+        }
+      },
+    ) {
+      if (isInMusic) isMusicMenuOpen = true else actions.onTabSelected(browsing.musicTab)
+    }
+    NavItem(LibraryTab.PLAYLISTS, R.string.tab_playlists, browsing.tab == LibraryTab.PLAYLISTS, labels) {
+      actions.onTabSelected(LibraryTab.PLAYLISTS)
+    }
+    NavItem(LibraryTab.FAVORITES, R.string.favorites, browsing.tab == LibraryTab.FAVORITES, labels) {
+      actions.onTabSelected(LibraryTab.FAVORITES)
     }
   }
+}
+
+/** Un apartado de la barra. Sin nombre visible, el icono lo conserva para el lector de pantalla. */
+@Composable
+private fun RowScope.NavItem(
+  tab: LibraryTab,
+  label: Int,
+  isSelected: Boolean,
+  labels: NavLabels,
+  onClickLabel: Int? = null,
+  menu: (@Composable () -> Unit)? = null,
+  onClick: () -> Unit,
+) {
+  val name = stringResource(label)
+  val clickLabel = onClickLabel?.let { stringResource(it) }
+  NavigationBarItem(
+    selected = isSelected,
+    onClick = onClick,
+    modifier = if (clickLabel != null) Modifier.semantics { onClick(label = clickLabel, action = null) } else Modifier,
+    icon = {
+      Box {
+        Icon(painterResource(tab.iconRes), contentDescription = if (labels == NavLabels.NONE) name else null)
+        // El menú se ancla al icono; como está abajo, se despliega hacia arriba.
+        menu?.invoke()
+      }
+    },
+    label =
+      if (labels == NavLabels.NONE) {
+        null
+      } else {
+        { Text(text = name, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
+      },
+    alwaysShowLabel = labels == NavLabels.ALWAYS,
+  )
 }
 private val LibraryTab.labelRes: Int
   get() =

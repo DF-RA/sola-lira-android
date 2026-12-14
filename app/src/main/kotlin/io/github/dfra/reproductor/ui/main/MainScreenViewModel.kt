@@ -33,6 +33,9 @@ enum class LibraryTab {
   FAVORITES,
 }
 
+/** Formas de ver la música, de la unidad más pequeña a la que más agrupa. */
+val MUSIC_TABS = listOf(LibraryTab.SONGS, LibraryTab.ALBUMS, LibraryTab.ARTISTS, LibraryTab.GENRES)
+
 /** Pantallas completas que se abren por encima de la biblioteca. */
 enum class Overlay {
   NOW_PLAYING,
@@ -47,6 +50,8 @@ data class Browsing(
   /** Clave del álbum, artista, género, carpeta o lista abierto; null en las pestañas. */
   val openKey: String? = null,
   val overlay: Overlay? = null,
+  /** Última forma de ver la música que se eligió: por canción, álbum, artista o género. */
+  val musicTab: LibraryTab = LibraryTab.SONGS,
 )
 
 /** Lo que el usuario escribió en el editor de etiquetas. */
@@ -105,7 +110,14 @@ class MainScreenViewModel(
 
   /** Cambia de apartado; si había un grupo abierto o una búsqueda, se cierran. */
   fun onTabSelected(tab: LibraryTab) {
-    _browsing.value = _browsing.value.copy(tab = tab, openKey = null, query = "")
+    val current = _browsing.value
+    _browsing.value =
+      current.copy(
+        tab = tab,
+        openKey = null,
+        query = "",
+        musicTab = if (tab in MUSIC_TABS) tab else current.musicTab,
+      )
   }
 
   fun onQueryChange(query: String) {

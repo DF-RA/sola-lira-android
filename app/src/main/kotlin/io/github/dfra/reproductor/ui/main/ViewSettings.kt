@@ -39,7 +39,7 @@ data class ViewOptions(
   val nav: NavStyle = NavStyle.BOTTOM_BAR,
   val density: ListDensity = ListDensity.COMFORTABLE,
   val albums: AlbumView = AlbumView.GRID,
-  val navLabels: NavLabels = NavLabels.SELECTED,
+  val navLabels: NavLabels = NavLabels.ALWAYS,
 )
 
 /** Las opciones de vista elegidas, guardadas entre sesiones. */

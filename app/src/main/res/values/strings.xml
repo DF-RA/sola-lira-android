@@ -107,7 +107,9 @@
     <string name="view_labels_selected">Solo el apartado activo</string>
     <string name="view_labels_selected_note">Iconos, y el nombre donde estás</string>
     <string name="view_labels_always">Siempre</string>
-    <string name="view_labels_always_note">Todos los nombres, en letra más pequeña</string>
+    <string name="view_labels_always_note">Icono y nombre en los cuatro apartados</string>
+    <string name="change_music_view">Cambiar entre canciones, álbumes, artistas y géneros</string>
+    <string name="selected">Seleccionado</string>
     <string name="view_labels_none">Nunca</string>
     <string name="view_labels_none_note">Solo iconos</string>
     <string name="view_options">Vista…</string>

@@ -118,7 +118,17 @@ class MainScreenViewModelTest {
 
     viewModel.onTabSelected(LibraryTab.ARTISTS)
 
-    assertEquals(Browsing(tab = LibraryTab.ARTISTS), viewModel.browsing.value)
+    assertEquals(Browsing(tab = LibraryTab.ARTISTS, musicTab = LibraryTab.ARTISTS), viewModel.browsing.value)
+  }
+
+  @Test
+  fun musicView_isRememberedWhileVisitingOtherSections() {
+    val viewModel = viewModel()
+    viewModel.onTabSelected(LibraryTab.ALBUMS)
+    viewModel.onTabSelected(LibraryTab.FAVORITES)
+
+    assertEquals(LibraryTab.FAVORITES, viewModel.browsing.value.tab)
+    assertEquals(LibraryTab.ALBUMS, viewModel.browsing.value.musicTab)
   }
 
   @Test
