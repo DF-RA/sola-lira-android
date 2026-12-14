@@ -1,30 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Pixel-art lyre on a 19x16 grid: the left arm is the S of Sola, the right arm the L of Lira. Generated; each run of pixels is one rectangle. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <path android:pathData="M31,63.928c0,0 6.4,-11 12.1,-13.1c7.2,-2.6 26,-1.4 26,-1.4l38.1,38.1L107,108.928l-32,-1L31,63.928z">
-        <aapt:attr name="android:fillColor">
-            <gradient
-                android:endX="85.84757"
-                android:endY="92.4963"
-                android:startX="42.9492"
-                android:startY="49.59793"
-                android:type="linear">
-                <item
-                    android:color="#44000000"
-                    android:offset="0.0" />
-                <item
-                    android:color="#00000000"
-                    android:offset="1.0" />
-            </gradient>
-        </aapt:attr>
-    </path>
+    <!-- Wood: crossbar and base -->
     <path
-        android:fillColor="#FFFFFF"
-        android:fillType="nonZero"
-        android:pathData="M65.3,45.828l3.8,-6.6c0.2,-0.4 0.1,-0.9 -0.3,-1.1c-0.4,-0.2 -0.9,-0.1 -1.1,0.3l-3.9,6.7c-6.3,-2.8 -13.4,-2.8 -19.7,0l-3.9,-6.7c-0.2,-0.4 -0.7,-0.5 -1.1,-0.3C38.8,38.328 38.7,38.828 38.9,39.228l3.8,6.6C36.2,49.428 31.7,56.028 31,63.928h46C76.3,56.028 71.8,49.428 65.3,45.828zM43.4,57.328c-0.8,0 -1.5,-0.5 -1.8,-1.2c-0.3,-0.7 -0.1,-1.5 0.4,-2.1c0.5,-0.5 1.4,-0.7 2.1,-0.4c0.7,0.3 1.2,1 1.2,1.8C45.3,56.528 44.5,57.328 43.4,57.328L43.4,57.328zM64.6,57.328c-0.8,0 -1.5,-0.5 -1.8,-1.2s-0.1,-1.5 0.4,-2.1c0.5,-0.5 1.4,-0.7 2.1,-0.4c0.7,0.3 1.2,1 1.2,1.8C66.5,56.528 65.6,57.328 64.6,57.328L64.6,57.328z"
-        android:strokeWidth="1"
-        android:strokeColor="#00000000" />
+        android:fillColor="#B07848"
+        android:pathData="M36.125,37.5h30.25v2.75h-30.25zM71.875,37.5h5.5v2.75h-5.5zM30.625,67.75h5.5v2.75h-5.5zM71.875,67.75h5.5v2.75h-5.5zM33.375,70.5h11v2.75h-11zM63.625,70.5h11v2.75h-11zM41.625,73.25h24.75v2.75h-24.75z" />
+    <!-- Strings -->
+    <path
+        android:fillColor="#BEBEC8"
+        android:pathData="M49.875,40.25h2.75v2.75h-2.75zM55.375,40.25h2.75v2.75h-2.75zM60.875,40.25h2.75v2.75h-2.75zM49.875,43h2.75v2.75h-2.75zM55.375,43h2.75v2.75h-2.75zM60.875,43h2.75v2.75h-2.75zM49.875,45.75h2.75v2.75h-2.75zM55.375,45.75h2.75v2.75h-2.75zM60.875,45.75h2.75v2.75h-2.75zM49.875,48.5h2.75v2.75h-2.75zM55.375,48.5h2.75v2.75h-2.75zM60.875,48.5h2.75v2.75h-2.75zM49.875,51.25h2.75v2.75h-2.75zM55.375,51.25h2.75v2.75h-2.75zM60.875,51.25h2.75v2.75h-2.75zM49.875,54h2.75v2.75h-2.75zM55.375,54h2.75v2.75h-2.75zM60.875,54h2.75v2.75h-2.75zM49.875,56.75h2.75v2.75h-2.75zM55.375,56.75h2.75v2.75h-2.75zM60.875,56.75h2.75v2.75h-2.75zM49.875,59.5h2.75v2.75h-2.75zM55.375,59.5h2.75v2.75h-2.75zM60.875,59.5h2.75v2.75h-2.75zM49.875,62.25h2.75v2.75h-2.75zM55.375,62.25h2.75v2.75h-2.75zM60.875,62.25h2.75v2.75h-2.75zM49.875,65h2.75v2.75h-2.75zM55.375,65h2.75v2.75h-2.75zM60.875,65h2.75v2.75h-2.75zM49.875,67.75h2.75v2.75h-2.75zM55.375,67.75h2.75v2.75h-2.75zM60.875,67.75h2.75v2.75h-2.75zM49.875,70.5h2.75v2.75h-2.75zM55.375,70.5h2.75v2.75h-2.75zM60.875,70.5h2.75v2.75h-2.75z" />
+    <!-- The S of Sola -->
+    <path
+        android:fillColor="#FFC83D"
+        android:pathData="M33.375,32h11v2.75h-11zM30.625,34.75h5.5v2.75h-5.5zM30.625,37.5h5.5v2.75h-5.5zM30.625,40.25h5.5v2.75h-5.5zM33.375,43h5.5v2.75h-5.5zM36.125,45.75h5.5v2.75h-5.5zM38.875,48.5h5.5v2.75h-5.5zM41.625,51.25h5.5v2.75h-5.5zM41.625,54h5.5v2.75h-5.5zM41.625,56.75h5.5v2.75h-5.5zM38.875,59.5h5.5v2.75h-5.5zM36.125,62.25h5.5v2.75h-5.5zM30.625,65h8.25v2.75h-8.25z" />
+    <!-- The L of Lira -->
+    <path
+        android:fillColor="#34C77B"
+        android:pathData="M66.375,32h5.5v2.75h-5.5zM66.375,34.75h5.5v2.75h-5.5zM66.375,37.5h5.5v2.75h-5.5zM66.375,40.25h5.5v2.75h-5.5zM66.375,43h5.5v2.75h-5.5zM66.375,45.75h5.5v2.75h-5.5zM66.375,48.5h5.5v2.75h-5.5zM66.375,51.25h5.5v2.75h-5.5zM66.375,54h5.5v2.75h-5.5zM66.375,56.75h5.5v2.75h-5.5zM66.375,59.5h5.5v2.75h-5.5zM66.375,62.25h11v2.75h-11zM66.375,65h11v2.75h-11z" />
 </vector>
