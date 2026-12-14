@@ -68,9 +68,10 @@ internal fun NowPlayingScreen(
   isFavorite: Boolean,
   actions: ScreenActions,
   modifier: Modifier = Modifier,
+  customCover: String? = null,
 ) {
   val seed = state.album ?: state.title
-  val artwork = rememberArtwork(state.currentSongId)
+  val artwork = rememberArtwork(state.currentSongId, customCover)
   // El fondo toma el color de la carátula. Va al 30 % para que el texto conserve su contraste
   // incluso con una carátula blanca o negra.
   val tint = remember(artwork, seed) { artwork?.let(::averageColor) ?: placeholderColors(seed).first }
@@ -243,12 +244,14 @@ private fun averageColor(bitmap: Bitmap): Color =
 
 /** Carátula grande incrustada en el archivo, pedida al sistema; null si no tiene o el teléfono es anterior a Android 10. */
 @Composable
-private fun rememberArtwork(songId: Long?): Bitmap? {
+private fun rememberArtwork(songId: Long?, customCover: String?): Bitmap? {
   val context = LocalContext.current
   val bitmap by
-    produceState<Bitmap?>(initialValue = null, songId) {
+    produceState<Bitmap?>(initialValue = null, songId, customCover) {
       value =
-        if (songId == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+        if (customCover != null) {
+          withContext(Dispatchers.IO) { decodeCustomCover(context, customCover, 768) }
+        } else if (songId == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
           null
         } else {
           withContext(Dispatchers.IO) {

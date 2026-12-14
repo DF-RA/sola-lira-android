@@ -1,6 +1,7 @@
 package io.github.dfra.reproductor.ui.main
 
 import io.github.dfra.reproductor.data.FAVORITES_KEY
+import io.github.dfra.reproductor.data.CoverStore
 import io.github.dfra.reproductor.data.Library
 import io.github.dfra.reproductor.data.MetaField
 import io.github.dfra.reproductor.data.MetadataData
@@ -48,7 +49,8 @@ class MainScreenViewModelTest {
     playback: FakePlayback = FakePlayback(),
     playlists: FakePlaylists = FakePlaylists(),
     metadata: FakeMetadata = FakeMetadata(),
-  ) = MainScreenViewModel(songs, playback, playlists, metadata)
+    covers: FakeCovers = FakeCovers(),
+  ) = MainScreenViewModel(songs, playback, playlists, metadata, covers)
 
   @Test
   fun uiState_startsWaitingForPermission() {
@@ -168,6 +170,35 @@ class MainScreenViewModelTest {
     assertEquals("Rock", edited.genre)
     assertNull(edited.album)
     assertEquals(setOf(MetaField.ARTIST, MetaField.GENRE), metadata.saved["Music/b.mp3"]?.keys)
+  }
+
+  @Test
+  fun onSetCover_appliesToEverySong_andReplacingOrRemovingDeletesTheOldFile() = runTest {
+    val covers = FakeCovers()
+    val viewModel = viewModel(covers = covers)
+    viewModel.loadSongs()
+
+    viewModel.onSetCover(SAMPLE, "content://foto/1")
+    assertEquals(listOf("caratula_1.jpg", "caratula_1.jpg"), viewModel.library().songs.map { it.customCover })
+    assertEquals(setOf("caratula_1.jpg"), covers.files)
+
+    viewModel.onSetCover(SAMPLE, "content://foto/2")
+    assertEquals(setOf("caratula_2.jpg"), covers.files)
+
+    viewModel.onRemoveCover(SAMPLE)
+    assertTrue(viewModel.library().songs.all { it.customCover == null })
+    assertTrue(covers.files.isEmpty())
+  }
+
+  @Test
+  fun onSetCover_withAnUnreadableImage_changesNothing() = runTest {
+    val covers = FakeCovers(isReadable = false)
+    val viewModel = viewModel(covers = covers)
+    viewModel.loadSongs()
+
+    viewModel.onSetCover(SAMPLE, "content://foto/rota")
+
+    assertTrue(viewModel.library().songs.all { it.customCover == null })
   }
 
   @Test
@@ -417,5 +448,20 @@ private class FakeMetadata : MetadataRepository {
         saved.getOrPut(path) { HashMap() }[field] = value
       }
     }
+  }
+}
+
+/** Carátulas en memoria: cada importación crea un "archivo" nuevo, como la real. */
+private class FakeCovers(private val isReadable: Boolean = true) : CoverStore {
+  val files = mutableSetOf<String>()
+  private var count = 0
+
+  override suspend fun importCover(imageUri: String): String? {
+    if (!isReadable) return null
+    return "caratula_${++count}.jpg".also { files += it }
+  }
+
+  override suspend fun sweep(inUse: Set<String>) {
+    files.retainAll(inUse)
   }
 }

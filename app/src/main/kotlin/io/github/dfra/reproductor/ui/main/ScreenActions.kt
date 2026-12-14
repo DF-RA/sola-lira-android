@@ -50,6 +50,9 @@ internal class ScreenActions(
   val onSetGenre: (List<Song>, String) -> Unit = { _, _ -> },
   val onEditTags: (Song, TagEdit) -> Unit = { _, _ -> },
   val onHide: (List<Song>) -> Unit = {},
+  /** Abre el selector de fotos para elegir la carátula de esas canciones (un álbum). */
+  val onPickCover: (List<Song>) -> Unit = {},
+  val onRemoveCover: (List<Song>) -> Unit = {},
   val onUnhide: (Song) -> Unit = {},
   // Archivos
   val onShare: (Song) -> Unit = {},

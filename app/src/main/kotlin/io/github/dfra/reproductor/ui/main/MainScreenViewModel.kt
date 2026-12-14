@@ -2,7 +2,9 @@ package io.github.dfra.reproductor.ui.main
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import io.github.dfra.reproductor.data.CoverStore
 import io.github.dfra.reproductor.data.Library
+import io.github.dfra.reproductor.data.NoCoverStore
 import io.github.dfra.reproductor.data.MetaField
 import io.github.dfra.reproductor.data.MetadataData
 import io.github.dfra.reproductor.data.MetadataRepository
@@ -62,6 +64,7 @@ class MainScreenViewModel(
   private val playback: PlaybackController,
   private val playlistRepository: PlaylistRepository,
   private val metadataRepository: MetadataRepository,
+  private val coverStore: CoverStore = NoCoverStore,
 ) : ViewModel() {
   private val _uiState = MutableStateFlow<MainScreenUiState>(MainScreenUiState.NeedsPermission)
   val uiState: StateFlow<MainScreenUiState> = _uiState.asStateFlow()
@@ -275,18 +278,41 @@ class MainScreenViewModel(
     }
   }
 
+  /** Guarda la imagen elegida como carátula de todas las [songs] (las de un álbum). */
+  fun onSetCover(songs: List<Song>, imageUri: String) {
+    viewModelScope.launch {
+      val name = coverStore.importCover(imageUri) ?: return@launch
+      applyMetadataChange { setField(songs.map { it.path }, MetaField.COVER, name) }
+      sweepCovers()
+    }
+  }
+
+  /** Quita la carátula elegida; vuelve a verse la del archivo, o el degradado si no trae. */
+  fun onRemoveCover(songs: List<Song>) {
+    viewModelScope.launch {
+      applyMetadataChange { setField(songs.map { it.path }, MetaField.COVER, null) }
+      sweepCovers()
+    }
+  }
+
+  private suspend fun sweepCovers() {
+    coverStore.sweep(metadata.byPath.values.mapNotNull { it[MetaField.COVER] }.toSet())
+  }
+
   fun onHide(songs: List<Song>) = changeMetadata { setField(songs.map { it.path }, MetaField.HIDDEN, "1") }
 
   fun onUnhide(song: Song) = changeMetadata { setField(listOf(song.path), MetaField.HIDDEN, null) }
 
   /** Aplica un cambio en los datos guardados y reclasifica la biblioteca sin releer el teléfono. */
   private fun changeMetadata(block: suspend MetadataRepository.() -> Unit) {
-    viewModelScope.launch {
-      metadataRepository.block()
-      metadata = metadataRepository.loadMetadata()
-      if (_uiState.value is MainScreenUiState.Success) {
-        _uiState.value = MainScreenUiState.Success(buildLibrary())
-      }
+    viewModelScope.launch { applyMetadataChange(block) }
+  }
+
+  private suspend fun applyMetadataChange(block: suspend MetadataRepository.() -> Unit) {
+    metadataRepository.block()
+    metadata = metadataRepository.loadMetadata()
+    if (_uiState.value is MainScreenUiState.Success) {
+      _uiState.value = MainScreenUiState.Success(buildLibrary())
     }
   }
 

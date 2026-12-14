@@ -10,6 +10,8 @@
     <string name="unknown_value">Desconocido</string>
     <string name="genre">Género</string>
     <string name="assign_genre">Asignar género…</string>
+    <string name="pick_cover">Elegir carátula…</string>
+    <string name="remove_cover">Quitar carátula elegida</string>
     <string name="assign_genre_title">Asignar género</string>
     <plurals name="genre_applies_to">
         <item quantity="one">Se aplicará a %d canción. Déjalo vacío para volver al género del archivo.</item>

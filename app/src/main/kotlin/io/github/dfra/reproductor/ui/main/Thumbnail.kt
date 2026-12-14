@@ -108,8 +108,14 @@ internal fun Art(
   modifier: Modifier = Modifier,
   corner: Dp = 6.dp,
   iconSize: Dp = 24.dp,
+  /** Carátula elegida por el usuario; si existe, manda sobre la del archivo. */
+  customCover: String? = null,
 ) {
   val context = LocalContext.current
+  if (customCover != null) {
+    CustomArt(customCover, seed, sizePx, modifier, corner, iconSize)
+    return
+  }
   val bitmap by
     produceState(initialValue = ArtCache.get(cacheKey), songId, cacheKey) {
       val cached = ArtCache.get(cacheKey)
@@ -136,10 +142,50 @@ internal fun Art(
   }
 }
 
+/** Clave de caché de una carátula elegida, a un tamaño dado; lejos de los ids de álbum reales. */
+private fun customCoverKey(name: String, sizePx: Int): Long =
+  (1L shl 61) or ((name.hashCode().toLong() and 0xFFFFFFFFL) shl 12) or sizePx.toLong()
+
+/** Lee una carátula elegida, reducida al tamaño pedido para no gastar memoria de más. */
+internal fun decodeCustomCover(context: android.content.Context, name: String, sizePx: Int): Bitmap? =
+  runCatching {
+      val file = java.io.File(io.github.dfra.reproductor.data.coversDir(context), name)
+      val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+      android.graphics.BitmapFactory.decodeFile(file.path, bounds)
+      val sample = Integer.highestOneBit((minOf(bounds.outWidth, bounds.outHeight) / sizePx).coerceAtLeast(1))
+      android.graphics.BitmapFactory.decodeFile(file.path, android.graphics.BitmapFactory.Options().apply { inSampleSize = sample })
+    }
+    .getOrNull()
+
+@Composable
+private fun CustomArt(name: String, seed: String, sizePx: Int, modifier: Modifier, corner: Dp, iconSize: Dp) {
+  val context = LocalContext.current
+  val key = customCoverKey(name, sizePx)
+  val bitmap by
+    produceState(initialValue = ArtCache.get(key), key) {
+      if (value == null) {
+        val loaded = withContext(artDispatcher) { decodeCustomCover(context, name, sizePx) }
+        if (loaded != null) ArtCache.put(key, loaded)
+        value = loaded
+      }
+    }
+  val current = bitmap
+  if (current != null) {
+    Image(
+      bitmap = current.asImageBitmap(),
+      contentDescription = null,
+      modifier = modifier.clip(RoundedCornerShape(corner)),
+      contentScale = ContentScale.Crop,
+    )
+  } else {
+    ArtPlaceholder(seed, modifier, corner = corner, iconSize = iconSize)
+  }
+}
+
 /** Carátula pequeña para las filas de una lista. */
 @Composable
-internal fun Thumbnail(songId: Long, albumId: Long, seed: String, modifier: Modifier = Modifier) {
-  Art(songId, cacheKey = albumId, seed = seed, sizePx = THUMBNAIL_PX, modifier = modifier.size(48.dp))
+internal fun Thumbnail(songId: Long, albumId: Long, seed: String, modifier: Modifier = Modifier, customCover: String? = null) {
+  Art(songId, cacheKey = albumId, seed = seed, sizePx = THUMBNAIL_PX, modifier = modifier.size(48.dp), customCover = customCover)
 }
 
 private const val COVER_PX = 320
@@ -149,8 +195,17 @@ private const val COVER_KEY_BASE = Long.MIN_VALUE / 2
 
 /** Carátula mediana para la cuadrícula de álbumes; el tamaño lo da [modifier]. */
 @Composable
-internal fun Cover(songId: Long, albumId: Long, seed: String, modifier: Modifier = Modifier) {
-  Art(songId, cacheKey = COVER_KEY_BASE + albumId, seed = seed, sizePx = COVER_PX, modifier = modifier, corner = 12.dp, iconSize = 48.dp)
+internal fun Cover(songId: Long, albumId: Long, seed: String, modifier: Modifier = Modifier, customCover: String? = null) {
+  Art(
+    songId,
+    cacheKey = COVER_KEY_BASE + albumId,
+    seed = seed,
+    sizePx = COVER_PX,
+    modifier = modifier,
+    corner = 12.dp,
+    iconSize = 48.dp,
+    customCover = customCover,
+  )
 }
 /** Icono en un recuadro del mismo tamaño que una miniatura, para que todas las filas alineen igual. */
 @Composable

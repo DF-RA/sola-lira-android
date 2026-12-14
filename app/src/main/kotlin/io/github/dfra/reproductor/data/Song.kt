@@ -18,6 +18,8 @@ data class Song(
   val genre: String? = null,
   val sizeBytes: Long = 0,
   val mimeType: String? = null,
+  /** Nombre de la carátula elegida por el usuario para su álbum; null si usa la del archivo. */
+  val customCover: String? = null,
 ) {
   /** Carpeta y nombre de archivo: identifica la canción aunque el sistema le cambie el id. */
   val path: String

@@ -12,6 +12,7 @@ import android.provider.MediaStore
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -96,6 +97,7 @@ import androidx.navigation3.runtime.NavKey
 import io.github.dfra.reproductor.R
 import io.github.dfra.reproductor.data.DUPLICATES_KEY
 import io.github.dfra.reproductor.data.FAVORITES_KEY
+import io.github.dfra.reproductor.data.FileCoverStore
 import io.github.dfra.reproductor.data.HIDDEN_KEY
 import io.github.dfra.reproductor.data.Library
 import io.github.dfra.reproductor.data.MediaStoreSongRepository
@@ -171,6 +173,7 @@ fun MainScreen(
       Media3PlaybackController(appContext),
       database,
       database,
+      FileCoverStore(appContext),
     )
   }
   val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -186,6 +189,14 @@ fun MainScreen(
     rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
       permissionDenied = !granted
       if (granted) viewModel.loadSongs()
+    }
+
+  // Selector de fotos del sistema: no necesita permisos. Recuerda para qué álbum se abrió.
+  var coverTarget by remember { mutableStateOf<List<Song>>(emptyList()) }
+  val coverPicker =
+    rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+      if (uri != null && coverTarget.isNotEmpty()) viewModel.onSetCover(coverTarget, uri.toString())
+      coverTarget = emptyList()
     }
 
   // El sistema muestra su propia confirmación antes de borrar un archivo.
@@ -245,6 +256,11 @@ fun MainScreen(
       onSetGenre = viewModel::onSetGenre,
       onEditTags = viewModel::onEditTags,
       onHide = viewModel::onHide,
+      onPickCover = { songs ->
+        coverTarget = songs
+        coverPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+      },
+      onRemoveCover = viewModel::onRemoveCover,
       onUnhide = viewModel::onUnhide,
       onShare = { song -> shareSong(context, song) },
       onDeleteFile = { song ->
@@ -301,6 +317,11 @@ internal fun MainScreen(
   var dialog by remember { mutableStateOf<LibraryDialog?>(null) }
   val favorites = remember(playlists.favorites) { playlists.favorites.toSet() }
   val focusManager = LocalFocusManager.current
+  // Carátula elegida para la canción que suena, si su álbum tiene una.
+  val currentCover =
+    remember(library, playbackState.currentSongId) {
+      library?.songs?.firstOrNull { it.id == playbackState.currentSongId }?.customCover
+    }
 
   when (browsing.overlay) {
     Overlay.NOW_PLAYING ->
@@ -309,7 +330,13 @@ internal fun MainScreen(
           remember(library, playbackState.currentSongId) {
             library?.songs?.firstOrNull { it.id == playbackState.currentSongId }?.path
           }
-        NowPlayingScreen(playbackState, isFavorite = currentPath in favorites, actions = actions, modifier = modifier)
+        NowPlayingScreen(
+          state = playbackState,
+          isFavorite = currentPath in favorites,
+          actions = actions,
+          modifier = modifier,
+          customCover = currentCover,
+        )
         return
       }
     Overlay.QUEUE -> {
@@ -366,7 +393,7 @@ internal fun MainScreen(
       val showNavigation = view.nav == NavStyle.BOTTOM_BAR && library != null
       Column {
         if (playbackState.currentSongId != null) {
-          MiniPlayer(playbackState, actions, applyNavigationPadding = !showNavigation)
+          MiniPlayer(playbackState, actions, applyNavigationPadding = !showNavigation, customCover = currentCover)
         }
         if (showNavigation) LibraryNavigationBar(browsing, view.navLabels, view.musicMenu, actions)
       }
@@ -459,6 +486,12 @@ private fun LibraryMenu(
 private fun GroupMenu(group: SongGroup, actions: ScreenActions, close: () -> Unit, onDialog: (LibraryDialog) -> Unit) {
   if (group.songs.isEmpty()) return
   MenuItem(R.string.shuffle_group) { close(); actions.onShuffleAll(group.songs) }
+  if (group.key.startsWith("album:")) {
+    MenuItem(R.string.pick_cover) { close(); actions.onPickCover(group.songs) }
+    if (group.songs.any { it.customCover != null }) {
+      MenuItem(R.string.remove_cover) { close(); actions.onRemoveCover(group.songs) }
+    }
+  }
   if (group.key != HIDDEN_KEY) {
     MenuItem(R.string.assign_genre) { close(); onDialog(LibraryDialog.Genre(group.songs)) }
     MenuItem(R.string.hide_group) { close(); actions.onHide(group.songs) }
@@ -779,7 +812,7 @@ private fun SongRow(song: Song, shownSongs: List<Song>, rows: SongRows) {
       } else {
         {
           Box(contentAlignment = Alignment.Center) {
-            Thumbnail(song.id, song.albumId, seed = song.album ?: song.title)
+            Thumbnail(song.id, song.albumId, seed = song.album ?: song.title, customCover = song.customCover)
             if (isCurrent) NowPlayingBadge()
           }
         }
@@ -950,7 +983,8 @@ private fun GroupList(
         onClick = { actions.onGroupClick(group.key) },
         leading =
           when {
-            showArt && first != null -> ({ Thumbnail(first.id, first.albumId, seed = first.album ?: first.title) })
+            showArt && first != null ->
+              ({ Thumbnail(first.id, first.albumId, seed = first.album ?: first.title, customCover = first.customCover) })
             icon != null -> ({ GroupIcon(icon) })
             else -> null
           },
@@ -980,7 +1014,13 @@ private fun GroupGrid(groups: List<SongGroup>, actions: ScreenActions, onDialog:
         modifier = Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = openLabel) { actions.onGroupClick(group.key) }
       ) {
         if (first != null) {
-          Cover(first.id, first.albumId, seed = first.album ?: first.title, modifier = Modifier.fillMaxWidth().aspectRatio(1f))
+          Cover(
+            songId = first.id,
+            albumId = first.albumId,
+            seed = first.album ?: first.title,
+            modifier = Modifier.fillMaxWidth().aspectRatio(1f),
+            customCover = first.customCover,
+          )
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
           Column(modifier = Modifier.weight(1f).padding(start = 4.dp, top = 6.dp, bottom = 6.dp)) {
@@ -1045,7 +1085,12 @@ private fun PlaylistsTab(
 }
 /** Barra inferior con la canción actual: carátula, avance y controles. Tocar el texto abre la pantalla completa. */
 @Composable
-private fun MiniPlayer(state: PlaybackState, actions: ScreenActions, applyNavigationPadding: Boolean = true) {
+private fun MiniPlayer(
+  state: PlaybackState,
+  actions: ScreenActions,
+  applyNavigationPadding: Boolean = true,
+  customCover: String? = null,
+) {
   var progress by remember { mutableFloatStateOf(0f) }
   LaunchedEffect(state.currentSongId, state.isPlaying, state.durationMs) {
     do {
@@ -1072,7 +1117,9 @@ private fun MiniPlayer(state: PlaybackState, actions: ScreenActions, applyNaviga
           verticalAlignment = Alignment.CenterVertically,
         ) {
           // La clave negativa evita chocar con el id de un álbum real en la caché de carátulas.
-          state.currentSongId?.let { Thumbnail(songId = it, albumId = -it - 1, seed = state.album ?: state.title) }
+          state.currentSongId?.let {
+            Thumbnail(songId = it, albumId = -it - 1, seed = state.album ?: state.title, customCover = customCover)
+          }
           Column(modifier = Modifier.padding(start = 12.dp)) {
             Text(
               text = state.title,

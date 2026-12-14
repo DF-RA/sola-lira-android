@@ -7,6 +7,9 @@ object MetaField {
   const val ALBUM = "album"
   const val GENRE = "genre"
 
+  /** Nombre del archivo de la carátula elegida por el usuario (ver CoverStore). */
+  const val COVER = "cover"
+
   /** "1" cuando la canción está oculta de la biblioteca. */
   const val HIDDEN = "hidden"
 }
@@ -44,6 +47,7 @@ fun applyMetadata(songs: List<Song>, data: MetadataData): AppliedMetadata {
           artist = saved[MetaField.ARTIST] ?: song.artist,
           album = saved[MetaField.ALBUM] ?: song.album,
           genre = saved[MetaField.GENRE] ?: song.genre,
+          customCover = saved[MetaField.COVER],
         )
       }
     if (saved?.get(MetaField.HIDDEN) == "1") hidden += shown else visible += shown
