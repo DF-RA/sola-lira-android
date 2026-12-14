@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.os.Build
 import android.util.Size
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,9 +38,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -61,9 +69,19 @@ internal fun NowPlayingScreen(
   actions: ScreenActions,
   modifier: Modifier = Modifier,
 ) {
+  val seed = state.album ?: state.title
+  val artwork = rememberArtwork(state.currentSongId)
+  // El fondo toma el color de la carátula. Va al 30 % para que el texto conserve su contraste
+  // incluso con una carátula blanca o negra.
+  val tint = remember(artwork, seed) { artwork?.let(::averageColor) ?: placeholderColors(seed).first }
+  val isLargeText = LocalDensity.current.fontScale >= LARGE_TEXT_SCALE
   Surface(modifier = modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
     Column(
-      modifier = Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 24.dp, vertical = 8.dp),
+      modifier =
+        Modifier.fillMaxSize()
+          .background(Brush.verticalGradient(0f to tint.copy(alpha = 0.30f), 0.65f to Color.Transparent))
+          .systemBarsPadding()
+          .padding(horizontal = 24.dp, vertical = 8.dp),
       horizontalAlignment = Alignment.CenterHorizontally,
     ) {
       Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -74,6 +92,10 @@ internal fun NowPlayingScreen(
           text = stringResource(R.string.now_playing),
           modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
           style = MaterialTheme.typography.titleMedium,
+          // Una sola línea: con letra grande se partía a mitad de palabra.
+          maxLines = 1,
+          softWrap = false,
+          overflow = TextOverflow.Ellipsis,
         )
         IconButton(onClick = { actions.onOpenOverlay(Overlay.QUEUE) }) {
           Icon(painterResource(R.drawable.ic_queue_music), stringResource(R.string.queue_open))
@@ -88,12 +110,12 @@ internal fun NowPlayingScreen(
       }
 
       Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-        Artwork(state.currentSongId, modifier = Modifier.fillMaxWidth().aspectRatio(1f, matchHeightConstraintsFirst = false))
+        Artwork(artwork, seed, modifier = Modifier.fillMaxWidth().aspectRatio(1f, matchHeightConstraintsFirst = false))
       }
 
       Text(
         text = state.title,
-        modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
+        modifier = Modifier.fillMaxWidth().padding(top = 16.dp).semantics { heading() },
         style = MaterialTheme.typography.headlineSmall,
         maxLines = 2,
         overflow = TextOverflow.Ellipsis,
@@ -105,7 +127,7 @@ internal fun NowPlayingScreen(
         modifier = Modifier.fillMaxWidth(),
         style = MaterialTheme.typography.bodyLarge,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        maxLines = 1,
+        maxLines = if (isLargeText) 2 else 1,
         overflow = TextOverflow.Ellipsis,
       )
 
@@ -187,7 +209,14 @@ private fun Progress(state: PlaybackState, actions: ScreenActions) {
   val duration = state.durationMs
   val shownMs = dragged?.let { (it * duration).toLong() } ?: positionMs.coerceAtMost(duration.coerceAtLeast(0))
   Column(modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+    val positionLabel = stringResource(R.string.song_position)
+    val positionSpoken = stringResource(R.string.position_of, formatDuration(shownMs), formatDuration(duration))
     Slider(
+      // El lector de pantalla dice "0:05 de 1:54" en vez de un porcentaje.
+      modifier = Modifier.semantics {
+        contentDescription = positionLabel
+        stateDescription = positionSpoken
+      },
       value = if (duration > 0) (shownMs.toFloat() / duration).coerceIn(0f, 1f) else 0f,
       onValueChange = { dragged = it },
       onValueChangeFinished = {
@@ -208,9 +237,13 @@ private fun Progress(state: PlaybackState, actions: ScreenActions) {
   }
 }
 
-/** Carátula incrustada en el archivo, pedida al sistema; un icono si no tiene o no se puede leer. */
+/** Color medio de una imagen: se reduce a un solo píxel. */
+private fun averageColor(bitmap: Bitmap): Color =
+  runCatching { Color(Bitmap.createScaledBitmap(bitmap, 1, 1, true).getPixel(0, 0)) }.getOrDefault(Color.Gray)
+
+/** Carátula grande incrustada en el archivo, pedida al sistema; null si no tiene o el teléfono es anterior a Android 10. */
 @Composable
-private fun Artwork(songId: Long?, modifier: Modifier = Modifier) {
+private fun rememberArtwork(songId: Long?): Bitmap? {
   val context = LocalContext.current
   val bitmap by
     produceState<Bitmap?>(initialValue = null, songId) {
@@ -223,25 +256,20 @@ private fun Artwork(songId: Long?, modifier: Modifier = Modifier) {
           }
         }
     }
-  val shape = RoundedCornerShape(16.dp)
-  val current = bitmap
-  if (current != null) {
+  return bitmap
+}
+
+/** La carátula, o un degradado propio del álbum si no hay. */
+@Composable
+private fun Artwork(bitmap: Bitmap?, seed: String, modifier: Modifier = Modifier) {
+  if (bitmap != null) {
     Image(
-      bitmap = current.asImageBitmap(),
+      bitmap = bitmap.asImageBitmap(),
       contentDescription = null,
-      modifier = modifier.clip(shape),
+      modifier = modifier.clip(RoundedCornerShape(16.dp)),
       contentScale = ContentScale.Crop,
     )
   } else {
-    Surface(modifier = modifier, shape = shape, color = MaterialTheme.colorScheme.surfaceVariant) {
-      Box(contentAlignment = Alignment.Center) {
-        Icon(
-          painter = painterResource(R.drawable.ic_music_note),
-          contentDescription = null,
-          modifier = Modifier.size(96.dp),
-          tint = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-      }
-    }
+    ArtPlaceholder(seed, modifier, corner = 16.dp, iconSize = 96.dp)
   }
 }

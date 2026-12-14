@@ -1,6 +1,18 @@
 package io.github.dfra.reproductor.ui.main
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.RadioButton
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.dfra.reproductor.ui.theme.AppPalette
+import io.github.dfra.reproductor.ui.theme.ThemeSettings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -52,6 +64,8 @@ internal sealed interface LibraryDialog {
   data class Details(val song: Song) : LibraryDialog
 
   data object SleepTimer : LibraryDialog
+
+  data object Theme : LibraryDialog
 }
 
 @Composable
@@ -127,6 +141,7 @@ internal fun LibraryDialogHost(
     is LibraryDialog.EditTags -> TagEditorDialog(dialog.song, actions, dismiss)
     is LibraryDialog.Details -> DetailsDialog(dialog.song, dismiss)
     LibraryDialog.SleepTimer -> SleepTimerDialog(sleepTimerEndsAt, actions, dismiss)
+    LibraryDialog.Theme -> ThemeDialog(dismiss)
   }
 }
 
@@ -332,5 +347,53 @@ private fun SleepTimerDialog(endsAt: Long?, actions: ScreenActions, onDismiss: (
       }
     },
     dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) } },
+  )
+}
+
+private val AppPalette.labelRes: Int
+  get() =
+    when (this) {
+      AppPalette.VIOLET -> R.string.theme_violet
+      AppPalette.CORAL -> R.string.theme_coral
+      AppPalette.EMERALD -> R.string.theme_emerald
+      AppPalette.OCEAN -> R.string.theme_ocean
+      AppPalette.AMBER -> R.string.theme_amber
+    }
+
+/** Elegir el color de la app. Cada opción lleva nombre y muestra: no depende solo del color. */
+@Composable
+private fun ThemeDialog(onDismiss: () -> Unit) {
+  val context = LocalContext.current
+  val current by ThemeSettings.palette.collectAsStateWithLifecycle()
+  AlertDialog(
+    onDismissRequest = onDismiss,
+    title = { Text(stringResource(R.string.theme)) },
+    text = {
+      Column {
+        Text(
+          text = stringResource(R.string.theme_note),
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        AppPalette.entries.forEach { palette ->
+          Row(
+            modifier =
+              Modifier.fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .selectable(
+                  selected = palette == current,
+                  role = Role.RadioButton,
+                  onClick = { ThemeSettings.set(context, palette) },
+                ),
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            RadioButton(selected = palette == current, onClick = null)
+            Box(modifier = Modifier.padding(start = 12.dp).size(24.dp).clip(CircleShape).background(palette.seed))
+            Text(stringResource(palette.labelRes), modifier = Modifier.padding(start = 12.dp))
+          }
+        }
+      }
+    },
+    confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) } },
   )
 }

@@ -92,6 +92,23 @@
     <string name="unknown_folder">Carpeta raíz</string>
     <string name="various_artists">Varios artistas</string>
     <string name="search_hint">Buscar en tu música</string>
+    <string name="search_hint_short">Buscar</string>
+    <string name="open">Abrir</string>
+    <string name="open_now_playing">Abrir la pantalla de reproducción</string>
+    <string name="song_position">Posición en la canción</string>
+    <string name="position_of">%1$s de %2$s</string>
+    <string name="duration_spoken">%1$s y %2$s</string>
+    <plurals name="seconds">
+        <item quantity="one">%d segundo</item>
+        <item quantity="other">%d segundos</item>
+    </plurals>
+    <string name="theme">Tema de color</string>
+    <string name="theme_note">El modo claro u oscuro y el nivel de contraste siguen los ajustes del teléfono.</string>
+    <string name="theme_violet">Violeta</string>
+    <string name="theme_coral">Coral</string>
+    <string name="theme_emerald">Esmeralda</string>
+    <string name="theme_ocean">Océano</string>
+    <string name="theme_amber">Ámbar</string>
     <string name="clear_search">Borrar búsqueda</string>
     <string name="no_results">Sin resultados para «%s».</string>
     <string name="back">Volver</string>

@@ -5,6 +5,7 @@ import android.os.Build
 import android.util.LruCache
 import android.util.Size
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -14,13 +15,17 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.dfra.reproductor.R
 import io.github.dfra.reproductor.playback.songUri
@@ -62,9 +67,39 @@ private val artDispatcher = Dispatchers.IO.limitedParallelism(2)
 
 private const val THUMBNAIL_PX = 144
 
-/** Carátula pequeña de una canción o álbum; un icono de nota si no tiene o el teléfono es anterior a Android 10. */
+/**
+ * Dos tonos para la carátula de reemplazo, derivados de [seed] (el álbum o el título): cada álbum
+ * recibe siempre el mismo color. La claridad está limitada para que el icono blanco de encima
+ * contraste al menos 3:1 en cualquier tono.
+ */
+internal fun placeholderColors(seed: String): Pair<Color, Color> {
+  val hue = ((seed.hashCode() % 360) + 360) % 360
+  return Color.hsv(hue.toFloat(), 0.58f, 0.50f) to Color.hsv(((hue + 40) % 360).toFloat(), 0.68f, 0.32f)
+}
+
+/** Carátula de reemplazo: degradado propio del álbum con una nota encima. */
 @Composable
-internal fun Thumbnail(songId: Long, albumId: Long, modifier: Modifier = Modifier) {
+internal fun ArtPlaceholder(seed: String, modifier: Modifier = Modifier, corner: Dp = 6.dp, iconSize: Dp = 24.dp) {
+  val (start, end) = remember(seed) { placeholderColors(seed) }
+  Box(
+    modifier = modifier.clip(RoundedCornerShape(corner)).background(Brush.linearGradient(listOf(start, end))),
+    contentAlignment = Alignment.Center,
+  ) {
+    Icon(
+      painter = painterResource(R.drawable.ic_music_note),
+      contentDescription = null,
+      modifier = Modifier.size(iconSize),
+      tint = Color.White,
+    )
+  }
+}
+
+/**
+ * Carátula pequeña de una canción o álbum. Sin carátula (o en un teléfono anterior a Android 10)
+ * muestra un degradado propio de [seed]. Es decorativa: el lector de pantalla la ignora.
+ */
+@Composable
+internal fun Thumbnail(songId: Long, albumId: Long, seed: String, modifier: Modifier = Modifier) {
   val context = LocalContext.current
   val bitmap by
     produceState(initialValue = ArtCache.get(albumId), songId, albumId) {
@@ -82,39 +117,29 @@ internal fun Thumbnail(songId: Long, albumId: Long, modifier: Modifier = Modifie
         value = loaded
       }
     }
-  val shape = RoundedCornerShape(6.dp)
   val current = bitmap
   if (current != null) {
     Image(
       bitmap = current.asImageBitmap(),
       contentDescription = null,
-      modifier = modifier.size(48.dp).clip(shape),
+      modifier = modifier.size(48.dp).clip(RoundedCornerShape(6.dp)),
       contentScale = ContentScale.Crop,
     )
   } else {
-    Surface(modifier = modifier.size(48.dp), shape = shape, color = MaterialTheme.colorScheme.surfaceVariant) {
-      Box(contentAlignment = Alignment.Center) {
-        Icon(
-          painter = painterResource(R.drawable.ic_music_note),
-          contentDescription = null,
-          modifier = Modifier.size(24.dp),
-          tint = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-      }
-    }
+    ArtPlaceholder(seed, modifier.size(48.dp))
   }
 }
 
 /** Icono en un recuadro del mismo tamaño que una miniatura, para que todas las filas alineen igual. */
 @Composable
 internal fun GroupIcon(icon: Int, modifier: Modifier = Modifier) {
-  Surface(modifier = modifier.size(48.dp), shape = RoundedCornerShape(6.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
+  Surface(modifier = modifier.size(48.dp), shape = RoundedCornerShape(6.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
     Box(contentAlignment = Alignment.Center) {
       Icon(
         painter = painterResource(icon),
         contentDescription = null,
         modifier = Modifier.size(24.dp),
-        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        tint = MaterialTheme.colorScheme.onSecondaryContainer,
       )
     }
   }

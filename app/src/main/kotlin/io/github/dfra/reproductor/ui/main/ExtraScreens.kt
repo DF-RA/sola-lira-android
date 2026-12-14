@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
@@ -31,6 +32,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -50,7 +56,7 @@ private fun ExtraScaffold(title: String, subtitle: String?, onBack: () -> Unit, 
       TopAppBar(
         title = {
           Column {
-            Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() })
             if (subtitle != null) {
               Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -91,8 +97,8 @@ internal fun QueueScreen(state: PlaybackState, actions: ScreenActions, modifier:
         itemsIndexed(entries) { index, entry ->
           val isCurrent = index == state.currentIndex
           ListItem(
-            modifier = Modifier.clickable { actions.onPlayQueueItem(index) },
-            leadingContent = { Text("${index + 1}", modifier = Modifier.width(32.dp), textAlign = TextAlign.End) },
+            modifier = Modifier.clickable(onClickLabel = stringResource(R.string.play)) { actions.onPlayQueueItem(index) },
+            leadingContent = { Text("${index + 1}", modifier = Modifier.widthIn(min = 32.dp), textAlign = TextAlign.End) },
             headlineContent = {
               Text(
                 text = entry.title,
@@ -176,17 +182,27 @@ internal fun EqualizerScreen(state: EqualizerState?, actions: ScreenActions, mod
       }
       state.bands.forEachIndexed { index, band ->
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-          Text(frequencyLabel(band.centerHz), modifier = Modifier.width(72.dp), style = MaterialTheme.typography.bodyMedium)
+          // Anchos mínimos, no fijos: con letra grande las etiquetas crecen en vez de cortarse.
+          Text(
+            text = frequencyLabel(band.centerHz),
+            modifier = Modifier.widthIn(min = 72.dp).clearAndSetSemantics {},
+            style = MaterialTheme.typography.bodyMedium,
+          )
           Slider(
             value = band.level.toFloat(),
             onValueChange = { actions.onBandLevel(index, it.toInt()) },
             valueRange = state.minLevel.toFloat()..state.maxLevel.toFloat(),
             enabled = state.isEnabled,
-            modifier = Modifier.weight(1f),
+            // El lector de pantalla dice la banda y su nivel: "60 Hz, +3,0 dB".
+            modifier =
+              Modifier.weight(1f).semantics {
+                contentDescription = frequencyLabel(band.centerHz)
+                stateDescription = decibelLabel(band.level)
+              },
           )
           Text(
             text = decibelLabel(band.level),
-            modifier = Modifier.width(80.dp),
+            modifier = Modifier.widthIn(min = 80.dp).clearAndSetSemantics {},
             textAlign = TextAlign.End,
             style = MaterialTheme.typography.bodyMedium,
           )

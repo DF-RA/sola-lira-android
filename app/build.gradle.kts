@@ -73,6 +73,8 @@ dependencies {
   testImplementation(libs.kotlinx.coroutines.test)
   // org.json real: el de Android en pruebas locales es un cascarón vacío.
   testImplementation("org.json:json:20240303")
+  // Solo en pruebas: calcula las paletas de Material 3 que luego quedan fijas en Palettes.kt.
+  testImplementation("com.materialkolor:material-color-utilities:6.1.0")
 
   // Instrumented tests: jUnit rules and runners
   androidTestImplementation(libs.androidx.test.core)

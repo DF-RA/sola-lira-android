@@ -13,6 +13,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,6 +27,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -56,7 +58,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -92,6 +103,9 @@ import io.github.dfra.reproductor.playback.PlaybackState
 import io.github.dfra.reproductor.playback.songUri
 import io.github.dfra.reproductor.ui.theme.ReproductorTheme
 import kotlinx.coroutines.delay
+
+/** A partir de esta escala de letra del sistema, las filas pasan a dos líneas en vez de cortar el texto. */
+internal const val LARGE_TEXT_SCALE = 1.3f
 
 /** Permiso para leer audio: cambió de nombre en Android 13. */
 private val audioPermission: String =
@@ -304,6 +318,8 @@ internal fun MainScreen(
               if (openGroup == null) stringResource(R.string.library_title) else groupTitle(openGroup),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
+            // Encabezado: el lector de pantalla puede saltar directo a él.
+            modifier = Modifier.semantics { heading() },
           )
         },
         navigationIcon = {
@@ -411,6 +427,7 @@ private fun LibraryMenu(
   MenuItem(R.string.rescan) { close(); actions.onRescan() }
   MenuItem(R.string.find_duplicates) { close(); actions.onGroupClick(DUPLICATES_KEY) }
   MenuItem(R.string.hidden_files) { close(); actions.onGroupClick(HIDDEN_KEY) }
+  MenuItem(R.string.theme) { close(); onDialog(LibraryDialog.Theme) }
 }
 
 /** Acciones sobre todas las canciones de un grupo: mezclar, asignar género, ocultar. */
@@ -458,7 +475,14 @@ private fun LibraryContent(
           focusedIndicatorColor = Color.Transparent,
           unfocusedIndicatorColor = Color.Transparent,
         ),
-      placeholder = { Text(stringResource(R.string.search_hint), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+      placeholder = {
+        val isLargeText = LocalDensity.current.fontScale >= LARGE_TEXT_SCALE
+        Text(
+          text = stringResource(if (isLargeText) R.string.search_hint_short else R.string.search_hint),
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+        )
+      },
       leadingIcon = { Icon(painterResource(R.drawable.ic_search), contentDescription = null) },
       trailingIcon = {
         if (browsing.query.isNotEmpty()) {
@@ -537,6 +561,30 @@ private fun SongList(songs: List<Song>, rows: SongRows) {
   }
 }
 
+/** Duración dicha con palabras, para el lector de pantalla: "4 minutos y 15 segundos". */
+@Composable
+internal fun spokenDuration(durationMs: Long): String {
+  val totalSeconds = ((durationMs.coerceAtLeast(0) + 500) / 1000).toInt()
+  val minutes = totalSeconds / 60
+  val seconds = totalSeconds % 60
+  return stringResource(
+    R.string.duration_spoken,
+    pluralStringResource(R.plurals.minutes, minutes, minutes),
+    pluralStringResource(R.plurals.seconds, seconds, seconds),
+  )
+}
+
+/** Marca sobre la carátula de la canción que suena: un icono, para no depender solo del color del título. */
+@Composable
+private fun NowPlayingBadge() {
+  Box(
+    modifier = Modifier.size(48.dp).clip(RoundedCornerShape(6.dp)).background(Color.Black.copy(alpha = 0.5f)),
+    contentAlignment = Alignment.Center,
+  ) {
+    Icon(painterResource(R.drawable.ic_play), contentDescription = null, modifier = Modifier.size(24.dp), tint = Color.White)
+  }
+}
+
 @Composable
 private fun SongRow(song: Song, shownSongs: List<Song>, rows: SongRows) {
   val artist = song.artist ?: stringResource(R.string.unknown_artist)
@@ -544,13 +592,42 @@ private fun SongRow(song: Song, shownSongs: List<Song>, rows: SongRows) {
   val isCurrent = song.id == rows.currentSongId
   val isFavorite = song.path in rows.favorites
   val actions = rows.actions
+  // Con letra grande el texto ocupa dos líneas y la duración baja a la segunda, en vez de cortarse.
+  val isLargeText = LocalDensity.current.fontScale >= LARGE_TEXT_SCALE
+  val textLines = if (isLargeText) 2 else 1
+  val duration = formatDuration(song.durationMs)
+  val detailsSpoken = "$artist, $album, ${spokenDuration(song.durationMs)}"
+  val playLabel = stringResource(R.string.play)
+  val nowPlaying = stringResource(R.string.now_playing)
+  val favoriteLabel = stringResource(if (isFavorite) R.string.remove_favorite else R.string.add_favorite)
+  val playNextLabel = stringResource(R.string.play_next)
+  val addToPlaylistLabel = stringResource(R.string.add_to_playlist_title)
+  val isRegularList = rows.groupKey != HIDDEN_KEY
   ListItem(
-    modifier = Modifier.clickable { actions.onSongClick(song, shownSongs) },
-    leadingContent = { Thumbnail(song.id, song.albumId) },
+    modifier =
+      Modifier.clickable(onClickLabel = playLabel) { actions.onSongClick(song, shownSongs) }
+        .semantics {
+          if (isCurrent) stateDescription = nowPlaying
+          // Acciones directas para el lector de pantalla, sin tener que buscar el menú de tres puntos.
+          if (isRegularList) {
+            customActions =
+              listOf(
+                CustomAccessibilityAction(favoriteLabel) { actions.onToggleFavorite(song); true },
+                CustomAccessibilityAction(playNextLabel) { actions.onPlayNext(song); true },
+                CustomAccessibilityAction(addToPlaylistLabel) { rows.onDialog(LibraryDialog.AddToPlaylist(song)); true },
+              )
+          }
+        },
+    leadingContent = {
+      Box(contentAlignment = Alignment.Center) {
+        Thumbnail(song.id, song.albumId, seed = song.album ?: song.title)
+        if (isCurrent) NowPlayingBadge()
+      }
+    },
     headlineContent = {
       Text(
         text = song.title,
-        maxLines = 1,
+        maxLines = textLines,
         overflow = TextOverflow.Ellipsis,
         color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
         fontWeight = if (isCurrent) FontWeight.SemiBold else null,
@@ -567,22 +644,30 @@ private fun SongRow(song: Song, shownSongs: List<Song>, rows: SongRows) {
             tint = MaterialTheme.colorScheme.primary,
           )
         }
-        Text("$artist · $album", maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(
+          text = if (isLargeText) "$artist · $album · $duration" else "$artist · $album",
+          maxLines = textLines,
+          overflow = TextOverflow.Ellipsis,
+          modifier = Modifier.semantics { contentDescription = detailsSpoken },
+        )
       }
     },
     trailingContent = {
       Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(
-          text = formatDuration(song.durationMs),
-          style = MaterialTheme.typography.labelMedium,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        if (!isLargeText) {
+          Text(
+            text = duration,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            // Ya se dice con palabras en la línea del artista.
+            modifier = Modifier.clearAndSetSemantics {},
+          )
+        }
         OverflowMenu { close -> SongMenu(song, isFavorite, rows, close) }
       }
     },
   )
 }
-
 /** Opciones de una canción; varían según la lista en que se muestra. */
 @Composable
 private fun SongMenu(song: Song, isFavorite: Boolean, rows: SongRows, close: () -> Unit) {
@@ -637,7 +722,7 @@ private fun GroupRow(
 ) {
   val count = pluralStringResource(R.plurals.song_count, songCount, songCount)
   ListItem(
-    modifier = Modifier.clickable(onClick = onClick),
+    modifier = Modifier.clickable(onClickLabel = stringResource(R.string.open), onClick = onClick),
     leadingContent = leading,
     headlineContent = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
     supportingContent = {
@@ -676,7 +761,7 @@ private fun GroupList(
         onClick = { actions.onGroupClick(group.key) },
         leading =
           when {
-            showArt && first != null -> ({ Thumbnail(first.id, first.albumId) })
+            showArt && first != null -> ({ Thumbnail(first.id, first.albumId, seed = first.album ?: first.title) })
             icon != null -> ({ GroupIcon(icon) })
             else -> null
           },
@@ -734,25 +819,30 @@ private fun MiniPlayer(state: PlaybackState, actions: ScreenActions) {
       delay(1000)
     } while (state.isPlaying)
   }
+  val isLargeText = LocalDensity.current.fontScale >= LARGE_TEXT_SCALE
   Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
     Column(modifier = Modifier.navigationBarsPadding()) {
       LinearProgressIndicator(
         progress = { progress },
-        modifier = Modifier.fillMaxWidth(),
+        // El avance ya lo anuncia la pantalla de reproducción; aquí solo es un adorno visual.
+        modifier = Modifier.fillMaxWidth().clearAndSetSemantics {},
         trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
         drawStopIndicator = {},
       )
       Row(modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Row(
-          modifier = Modifier.weight(1f).clickable(onClick = actions.onOpenNowPlaying).padding(vertical = 8.dp),
+          modifier =
+            Modifier.weight(1f)
+              .clickable(onClickLabel = stringResource(R.string.open_now_playing), onClick = actions.onOpenNowPlaying)
+              .padding(vertical = 8.dp),
           verticalAlignment = Alignment.CenterVertically,
         ) {
           // La clave negativa evita chocar con el id de un álbum real en la caché de carátulas.
-          state.currentSongId?.let { Thumbnail(songId = it, albumId = -it - 1) }
+          state.currentSongId?.let { Thumbnail(songId = it, albumId = -it - 1, seed = state.album ?: state.title) }
           Column(modifier = Modifier.padding(start = 12.dp)) {
             Text(
               text = state.title,
-              maxLines = 1,
+              maxLines = if (isLargeText) 2 else 1,
               overflow = TextOverflow.Ellipsis,
               style = MaterialTheme.typography.bodyLarge,
             )
@@ -765,8 +855,11 @@ private fun MiniPlayer(state: PlaybackState, actions: ScreenActions) {
             )
           }
         }
-        IconButton(onClick = actions.onPrevious) {
-          Icon(painterResource(R.drawable.ic_skip_previous), stringResource(R.string.previous))
+        // Con letra grande se deja el espacio al título; "anterior" sigue en la pantalla completa.
+        if (!isLargeText) {
+          IconButton(onClick = actions.onPrevious) {
+            Icon(painterResource(R.drawable.ic_skip_previous), stringResource(R.string.previous))
+          }
         }
         FilledIconButton(onClick = actions.onPlayPause) {
           if (state.isPlaying) {
@@ -782,7 +875,6 @@ private fun MiniPlayer(state: PlaybackState, actions: ScreenActions) {
     }
   }
 }
-
 @Composable
 private fun PermissionRequest(denied: Boolean, onRequestPermission: () -> Unit) {
   Column(
