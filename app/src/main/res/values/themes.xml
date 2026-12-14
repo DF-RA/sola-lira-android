@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
 
-    <style name="Theme.SolaLira" parent="android:Theme.Material.Light.NoActionBar" />
+    <!-- Always dark, with the icon background from startup, so the window does not flash another color. -->
+    <style name="Theme.SolaLira" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/brand_background</item>
+    </style>
 </resources>

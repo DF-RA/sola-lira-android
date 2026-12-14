@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Background of the launcher icon and of the app. Keep in step with BrandBackground in Theme.kt. -->
+    <color name="brand_background">#1E1B2E</color>
+</resources>

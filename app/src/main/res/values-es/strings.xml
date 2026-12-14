@@ -137,7 +137,7 @@
     <string name="view_list">Lista</string>
     <string name="view_list_note">Una fila por álbum</string>
     <string name="theme">Tema de color</string>
-    <string name="theme_note">El modo claro u oscuro y el nivel de contraste siguen los ajustes del teléfono.</string>
+    <string name="theme_note">El nivel de contraste sigue los ajustes del teléfono.</string>
     <string name="theme_violet">Violeta</string>
     <string name="theme_coral">Coral</string>
     <string name="theme_emerald">Esmeralda</string>

@@ -137,7 +137,7 @@
     <string name="view_list">List</string>
     <string name="view_list_note">One row per album</string>
     <string name="theme">Color theme</string>
-    <string name="theme_note">Light or dark mode and the contrast level follow your phone settings.</string>
+    <string name="theme_note">The contrast level follows your phone settings.</string>
     <string name="theme_violet">Violet</string>
     <string name="theme_coral">Coral</string>
     <string name="theme_emerald">Emerald</string>

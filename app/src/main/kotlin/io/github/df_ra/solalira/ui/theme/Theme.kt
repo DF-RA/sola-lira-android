@@ -19,13 +19,13 @@ package io.github.df_ra.solalira.ui.theme
 import android.app.UiModeManager
 import android.content.Context
 import android.os.Build
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -87,7 +87,7 @@ internal fun paletteScheme(palette: AppPalette, isDark: Boolean, contrastLevel: 
       surfaceContainer = Color(c[32]),
       surfaceContainerHigh = Color(c[33]),
       surfaceContainerHighest = Color(c[34]),
-    )
+    ).withBrandSurfaces()
   } else {
     lightColorScheme(
       primary = Color(c[0]),
@@ -162,15 +162,34 @@ object ThemeSettings {
   }
 }
 
+/** Background of the launcher icon; the app uses it as its own background. */
+internal val BrandBackground = Color(0xFF1E1B2E)
+
+/**
+ * Replaces the surfaces of a dark scheme with the icon background and lighter steps of it, so that
+ * bars, menus and dialogs still stand out. The accent colors of the palette are kept.
+ */
+private fun ColorScheme.withBrandSurfaces(): ColorScheme {
+  fun lifted(fraction: Float) = lerp(BrandBackground, Color.White, fraction)
+  return copy(
+    background = BrandBackground,
+    surface = BrandBackground,
+    surfaceDim = BrandBackground,
+    surfaceBright = lifted(0.16f),
+    surfaceContainerLowest = lerp(BrandBackground, Color.Black, 0.25f),
+    surfaceContainerLow = lifted(0.04f),
+    surfaceContainer = lifted(0.07f),
+    surfaceContainerHigh = lifted(0.11f),
+    surfaceContainerHighest = lifted(0.15f),
+  )
+}
+
+/** The app is always dark, whatever the phone setting: its background is the one of the icon. */
 @Composable
-fun SolaLiraTheme(
-  palette: AppPalette = AppPalette.entries.first(),
-  darkTheme: Boolean = isSystemInDarkTheme(),
-  content: @Composable () -> Unit,
-) {
+fun SolaLiraTheme(palette: AppPalette = AppPalette.entries.first(), content: @Composable () -> Unit) {
   val contrastLevel = systemContrastLevel(LocalContext.current)
   MaterialTheme(
-    colorScheme = paletteScheme(palette, darkTheme, contrastLevel),
+    colorScheme = paletteScheme(palette, isDark = true, contrastLevel),
     typography = Typography,
     content = content,
   )
