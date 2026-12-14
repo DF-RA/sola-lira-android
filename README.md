@@ -57,3 +57,9 @@ Without that file the release build is produced unsigned.
 ## Privacy
 
 The app collects no data. The privacy policy is at <https://df-ra.github.io/sola-lira-android/privacy.html>.
+
+## License
+
+Copyright (C) 2026 DF-RA
+
+Sola Lira is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, version 3. It is distributed without any warranty. See [LICENSE](LICENSE) for the full text.
