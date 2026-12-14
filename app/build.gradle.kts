@@ -1,3 +1,12 @@
+import java.util.Properties
+
+// Datos de la firma: están en keystore.properties, que no se sube al repositorio.
+val keystoreProps =
+  Properties().apply {
+    val file = rootProject.file("keystore.properties")
+    if (file.exists()) file.inputStream().use { load(it) }
+  }
+
 plugins {
   alias(libs.plugins.android.application)
   alias(libs.plugins.compose.compiler)
@@ -15,8 +24,21 @@ android {
     versionName = "1.0"
   }
 
+  signingConfigs {
+    create("release") {
+      if (keystoreProps.containsKey("storeFile")) {
+        storeFile = file(keystoreProps.getProperty("storeFile"))
+        storePassword = keystoreProps.getProperty("storePassword")
+        keyAlias = keystoreProps.getProperty("keyAlias")
+        keyPassword = keystoreProps.getProperty("keyPassword")
+      }
+    }
+  }
+
   buildTypes {
     release {
+      // Sin keystore.properties la versión release sale sin firmar, como antes.
+      if (keystoreProps.containsKey("storeFile")) signingConfig = signingConfigs.getByName("release")
       isMinifyEnabled = true
       isShrinkResources = true
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")

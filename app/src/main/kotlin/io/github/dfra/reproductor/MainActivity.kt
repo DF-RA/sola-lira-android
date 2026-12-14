@@ -1,5 +1,6 @@
 package io.github.dfra.reproductor
 
+import android.content.pm.ActivityInfo
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -17,6 +18,11 @@ import io.github.dfra.reproductor.ui.theme.ThemeSettings
 class MainActivity : ComponentActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
+
+    // El diseño está pensado para pantallas altas: en teléfonos la app no gira. Las tabletas sí.
+    if (resources.configuration.smallestScreenWidthDp < 600) {
+      requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+    }
 
     enableEdgeToEdge()
     ThemeSettings.load(this)
