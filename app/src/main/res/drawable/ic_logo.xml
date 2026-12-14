@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The lyre of the launcher icon without its margin, to show inside the app. Generated; each run of pixels is one rectangle. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="38dp"
+    android:height="32dp"
+    android:viewportWidth="19"
+    android:viewportHeight="16">
+    <!-- Wood: crossbar and base -->
+    <path
+        android:fillColor="#B07848"
+        android:pathData="M3,2h11v1h-11zM16,2h2v1h-2zM1,13h2v1h-2zM16,13h2v1h-2zM2,14h4v1h-4zM13,14h4v1h-4zM5,15h9v1h-9z" />
+    <!-- Strings -->
+    <path
+        android:fillColor="#BEBEC8"
+        android:pathData="M8,3h1v1h-1zM10,3h1v1h-1zM12,3h1v1h-1zM8,4h1v1h-1zM10,4h1v1h-1zM12,4h1v1h-1zM8,5h1v1h-1zM10,5h1v1h-1zM12,5h1v1h-1zM8,6h1v1h-1zM10,6h1v1h-1zM12,6h1v1h-1zM8,7h1v1h-1zM10,7h1v1h-1zM12,7h1v1h-1zM8,8h1v1h-1zM10,8h1v1h-1zM12,8h1v1h-1zM8,9h1v1h-1zM10,9h1v1h-1zM12,9h1v1h-1zM8,10h1v1h-1zM10,10h1v1h-1zM12,10h1v1h-1zM8,11h1v1h-1zM10,11h1v1h-1zM12,11h1v1h-1zM8,12h1v1h-1zM10,12h1v1h-1zM12,12h1v1h-1zM8,13h1v1h-1zM10,13h1v1h-1zM12,13h1v1h-1zM8,14h1v1h-1zM10,14h1v1h-1zM12,14h1v1h-1z" />
+    <!-- The S of Sola -->
+    <path
+        android:fillColor="#FFC83D"
+        android:pathData="M2,0h4v1h-4zM1,1h2v1h-2zM1,2h2v1h-2zM1,3h2v1h-2zM2,4h2v1h-2zM3,5h2v1h-2zM4,6h2v1h-2zM5,7h2v1h-2zM5,8h2v1h-2zM5,9h2v1h-2zM4,10h2v1h-2zM3,11h2v1h-2zM1,12h3v1h-3z" />
+    <!-- The L of Lira -->
+    <path
+        android:fillColor="#34C77B"
+        android:pathData="M14,0h2v1h-2zM14,1h2v1h-2zM14,2h2v1h-2zM14,3h2v1h-2zM14,4h2v1h-2zM14,5h2v1h-2zM14,6h2v1h-2zM14,7h2v1h-2zM14,8h2v1h-2zM14,9h2v1h-2zM14,10h2v1h-2zM14,11h4v1h-4zM14,12h4v1h-4z" />
+</vector>

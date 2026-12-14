@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.MediaScannerConnection
+import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
@@ -14,6 +15,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -21,11 +23,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.aspectRatio
@@ -120,8 +125,16 @@ import io.github.df_ra.solalira.playback.songUri
 import io.github.df_ra.solalira.ui.theme.SolaLiraTheme
 import kotlinx.coroutines.delay
 
+private val LOGO_HEIGHT = 28.dp
+
+/** Width over height of ic_logo.xml: the 19x16 pixel grid of the icon. */
+private const val LOGO_ASPECT_RATIO = 19f / 16f
+
 /** From this system font scale on, rows switch to two lines instead of truncating the text. */
 internal const val LARGE_TEXT_SCALE = 1.3f
+
+/** Public page with the privacy policy; Google Play requires it to be reachable from inside the app. */
+internal const val PRIVACY_POLICY_URL = "https://df-ra.github.io/sola-lira-android/privacy.html"
 
 /** Permission to read audio: it was renamed in Android 13. */
 private val audioPermission: String =
@@ -139,6 +152,11 @@ private fun shareSong(context: Context, song: Song) {
       .putExtra(Intent.EXTRA_STREAM, songUri(song.id))
       .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
   runCatching { context.startActivity(Intent.createChooser(send, null)) }
+}
+
+/** Opens the privacy policy in the browser. On a phone with no browser nothing happens. */
+private fun openPrivacyPolicy(context: Context) {
+  runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(PRIVACY_POLICY_URL))) }
 }
 
 /**
@@ -276,6 +294,7 @@ fun MainScreen(
         ArtCache.forgetMissing()
         rescanMedia(appContext) { viewModel.loadSongs() }
       },
+      onOpenPrivacyPolicy = { openPrivacyPolicy(context) },
     )
   }
 
@@ -376,14 +395,25 @@ internal fun MainScreen(
     topBar = {
       TopAppBar(
         title = {
-          Text(
-            text =
-              if (openGroup == null) stringResource(R.string.library_title) else groupTitle(openGroup),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            // Heading: the screen reader can jump straight to it.
-            modifier = Modifier.semantics { heading() },
-          )
+          Row(verticalAlignment = Alignment.CenterVertically) {
+            // The logo only goes with the app name on the library root, never next to the back arrow of a group.
+            if (openGroup == null) {
+              Image(
+                painter = painterResource(R.drawable.ic_logo),
+                contentDescription = null,
+                modifier = Modifier.height(LOGO_HEIGHT).aspectRatio(LOGO_ASPECT_RATIO),
+              )
+              Spacer(Modifier.width(12.dp))
+            }
+            Text(
+              text =
+                if (openGroup == null) stringResource(R.string.app_name) else groupTitle(openGroup),
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+              // Heading: the screen reader can jump straight to it.
+              modifier = Modifier.semantics { heading() },
+            )
+          }
         },
         navigationIcon = {
           if (openGroup != null) {
@@ -393,7 +423,10 @@ internal fun MainScreen(
           }
         },
         actions = {
-          if (library != null) {
+          if (library == null) {
+            // The policy can be read before granting the permission, and while loading or after an error.
+            OverflowMenu { close -> PrivacyPolicyItem(actions, close) }
+          } else {
             OverflowMenu { close ->
               if (openGroup == null) {
                 LibraryMenu(library, sleepTimerEndsAt != null, playbackState.speed, actions, close) { dialog = it }
@@ -495,6 +528,12 @@ private fun LibraryMenu(
   MenuItem(R.string.hidden_files) { close(); actions.onGroupClick(HIDDEN_KEY) }
   MenuItem(R.string.view_options) { close(); onDialog(LibraryDialog.View) }
   MenuItem(R.string.theme) { close(); onDialog(LibraryDialog.Theme) }
+  PrivacyPolicyItem(actions, close)
+}
+
+@Composable
+private fun PrivacyPolicyItem(actions: ScreenActions, close: () -> Unit) {
+  MenuItem(R.string.privacy_policy) { close(); actions.onOpenPrivacyPolicy() }
 }
 
 /** Actions on all the songs of a group: shuffle, set genre, hide. */

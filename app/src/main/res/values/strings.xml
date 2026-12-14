@@ -1,6 +1,5 @@
 <resources>
     <string name="app_name">Sola Lira</string>
-    <string name="library_title">Library</string>
     <string name="tab_songs">Songs</string>
     <string name="tab_albums">Albums</string>
     <string name="tab_artists">Artists</string>
@@ -144,6 +143,7 @@
     <string name="theme_emerald">Emerald</string>
     <string name="theme_ocean">Ocean</string>
     <string name="theme_amber">Amber</string>
+    <string name="privacy_policy">Privacy policy</string>
     <string name="clear_search">Clear search</string>
     <string name="no_results">No results for “%s”.</string>
     <string name="back">Back</string>

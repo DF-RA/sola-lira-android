@@ -60,4 +60,6 @@ internal class ScreenActions(
   /** Asks the system to delete the file; Android shows its own confirmation. */
   val onDeleteFile: (Song) -> Unit = {},
   val onRescan: () -> Unit = {},
+  // Outside the app
+  val onOpenPrivacyPolicy: () -> Unit = {},
 )

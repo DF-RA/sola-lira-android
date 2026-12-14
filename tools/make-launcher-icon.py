@@ -33,14 +33,24 @@ def runs(ch):
             else: x += 1
     return out
 def f(v): return ("%.3f" % v).rstrip("0").rstrip(".")
-def path(chs):
+def path(chs, cell=cell, ox=ox, oy=oy):
     return "".join("M%s,%sh%sv%sh-%sz" % (f(ox + x * cell), f(oy + y * cell), f(n * cell), f(cell), f(n * cell)) for ch in chs for (x, y, n) in runs(ch))
-HEAD = '<?xml version="1.0" encoding="utf-8"?>\n<!-- %s -->\n<vector xmlns:android="http://schemas.android.com/apk/res/android"\n    android:width="108dp"\n    android:height="108dp"\n    android:viewportWidth="108"\n    android:viewportHeight="108">\n'
+VECTOR = '<?xml version="1.0" encoding="utf-8"?>\n<!-- %s -->\n<vector xmlns:android="http://schemas.android.com/apk/res/android"\n    android:width="%sdp"\n    android:height="%sdp"\n    android:viewportWidth="%s"\n    android:viewportHeight="%s">\n'
+HEAD = VECTOR % ("%s", 108, 108, 108, 108)
+COLOUR_PATH = '    <!-- %s -->\n    <path\n        android:fillColor="%s"\n        android:pathData="%s" />\n'
 res = sys.argv[1]
 with open(res + "/drawable/ic_launcher_foreground.xml", "w", encoding="utf-8", newline="\n") as o:
     o.write(HEAD % "Pixel-art lyre on a 19x16 grid: the left arm is the S of Sola, the right arm the L of Lira. Generated; each run of pixels is one rectangle.")
     for ch in "BsYG":
-        o.write('    <!-- %s -->\n    <path\n        android:fillColor="%s"\n        android:pathData="%s" />\n' % (NAMES[ch], COL[ch], path(ch)))
+        o.write(COLOUR_PATH % (NAMES[ch], COL[ch], path(ch)))
+    o.write("</vector>\n")
+# In-app logo: the same art with the viewport cropped to the grid, one unit per pixel, so it can sit
+# next to text. The launcher foreground has too much empty margin for that.
+cols = len(ART[0]); rows = len(ART)
+with open(res + "/drawable/ic_logo.xml", "w", encoding="utf-8", newline="\n") as o:
+    o.write(VECTOR % ("The lyre of the launcher icon without its margin, to show inside the app. Generated; each run of pixels is one rectangle.", cols * 2, rows * 2, cols, rows))
+    for ch in "BsYG":
+        o.write(COLOUR_PATH % (NAMES[ch], COL[ch], path(ch, 1, 0, 0)))
     o.write("</vector>\n")
 with open(res + "/drawable/ic_launcher_monochrome.xml", "w", encoding="utf-8", newline="\n") as o:
     o.write(HEAD % "Single-colour version of the launcher icon, for themed icons (Android 13 and later).")
