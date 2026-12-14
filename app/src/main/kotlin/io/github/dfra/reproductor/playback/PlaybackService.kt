@@ -14,7 +14,9 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.common.util.Util
+import androidx.media3.datasource.DataSourceBitmapLoader
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.session.CacheBitmapLoader
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import com.google.common.util.concurrent.Futures
@@ -87,6 +89,8 @@ class PlaybackService : MediaSessionService(), PlaybackExtras.Host {
     mediaSession =
       MediaSession.Builder(this, player)
         .setSessionActivity(openApp)
+        // La notificación y la pantalla de bloqueo muestran la carátula elegida, si la hay.
+        .setBitmapLoader(CoverBitmapLoader(CacheBitmapLoader(DataSourceBitmapLoader(this))))
         .setCallback(SessionCallback())
         .build()
   }

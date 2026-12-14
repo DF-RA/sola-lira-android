@@ -11,6 +11,7 @@ class QueueStoreTest {
         listOf(
           QueueEntry(1, "Recórcholis \"entre comillas\"", "Claudio Rubio", "Recórcholis", 10),
           QueueEntry(2, "Sin etiquetas", null, null, 0),
+          QueueEntry(3, "Con carátula elegida", "Artista", "Álbum", 5, "/data/caratulas/caratula_1.jpg"),
         ),
       index = 1,
       positionMs = 73_500,
@@ -32,7 +33,7 @@ class QueueStoreTest {
   @Test
   fun outOfRangeValues_areBroughtBackIntoRange() {
     val read = savedQueueFromJson(queue.copy(index = 99, positionMs = -5).toJson())
-    assertEquals(1, read?.index)
+    assertEquals(queue.entries.lastIndex, read?.index)
     assertEquals(0L, read?.positionMs)
   }
 

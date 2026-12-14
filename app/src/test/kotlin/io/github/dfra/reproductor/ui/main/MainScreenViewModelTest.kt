@@ -175,10 +175,13 @@ class MainScreenViewModelTest {
   @Test
   fun onSetCover_appliesToEverySong_andReplacingOrRemovingDeletesTheOldFile() = runTest {
     val covers = FakeCovers()
-    val viewModel = viewModel(covers = covers)
+    val playback = FakePlayback()
+    val viewModel = viewModel(covers = covers, playback = playback)
     viewModel.loadSongs()
 
     viewModel.onSetCover(SAMPLE, "content://foto/1")
+    // La cola se entera, para que la notificación cambie de imagen.
+    assertEquals(listOf("caratula_1.jpg", "caratula_1.jpg"), playback.refreshedWith?.map { it.customCover })
     assertEquals(listOf("caratula_1.jpg", "caratula_1.jpg"), viewModel.library().songs.map { it.customCover })
     assertEquals(setOf("caratula_1.jpg"), covers.files)
 
@@ -371,6 +374,12 @@ private class FakePlayback : PlaybackController {
 
   override fun playNext(song: Song) {
     nextUp = song
+  }
+
+  var refreshedWith: List<Song>? = null
+
+  override fun refreshQueue(songs: List<Song>) {
+    refreshedWith = songs
   }
 
   override fun togglePlayPause() {}

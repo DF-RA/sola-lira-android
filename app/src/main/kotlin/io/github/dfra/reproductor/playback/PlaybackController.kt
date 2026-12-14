@@ -9,6 +9,7 @@ import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
 import io.github.dfra.reproductor.data.Song
+import io.github.dfra.reproductor.data.coversDir
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -50,6 +51,12 @@ interface PlaybackController {
 
   /** Mete [song] en la cola justo después de la pista actual, sin cortar lo que suena. */
   fun playNext(song: Song) = Unit
+
+  /**
+   * Actualiza en la cola los datos de [songs] que hayan cambiado (por ejemplo su carátula), sin
+   * cortar lo que suena.
+   */
+  fun refreshQueue(songs: List<Song>) = Unit
 
   /** La cola tal como está ahora. */
   fun queueSnapshot(): List<QueueEntry> = emptyList()
@@ -103,6 +110,7 @@ class Media3PlaybackController(context: Context) : PlaybackController {
   private var controller: MediaController? = null
   private var pending: ((MediaController) -> Unit)? = null
   private var queueVersion = 0
+  private val coversDir = coversDir(context)
 
   private val listener =
     object : Player.Listener {
@@ -131,7 +139,7 @@ class Media3PlaybackController(context: Context) : PlaybackController {
 
   override fun playSongs(songs: List<Song>, startIndex: Int, shuffle: Boolean) {
     if (songs.isEmpty()) return
-    val items = songs.map { it.toMediaItem() }
+    val items = songs.map { it.toMediaItem(coversDir) }
     withController {
       if (shuffle) it.shuffleModeEnabled = true
       it.setMediaItems(items, startIndex.coerceIn(0, items.lastIndex), 0L)
@@ -166,7 +174,7 @@ class Media3PlaybackController(context: Context) : PlaybackController {
 
   override fun playNext(song: Song) = withController {
     if (it.mediaItemCount == 0) {
-      it.setMediaItems(listOf(song.toMediaItem()), 0, 0L)
+      it.setMediaItems(listOf(song.toMediaItem(coversDir)), 0, 0L)
       it.prepare()
       it.play()
     } else {
@@ -175,12 +183,22 @@ class Media3PlaybackController(context: Context) : PlaybackController {
       val existing = (0 until it.mediaItemCount).firstOrNull { i -> it.getMediaItemAt(i).mediaId == mediaId }
       val current = it.currentMediaItemIndex
       when {
-        existing == null -> it.addMediaItem(current + 1, song.toMediaItem())
+        existing == null -> it.addMediaItem(current + 1, song.toMediaItem(coversDir))
         existing == current -> Unit
         // Al sacar una pista anterior a la actual, la actual retrocede un puesto.
         existing < current -> it.moveMediaItem(existing, current)
         else -> it.moveMediaItem(existing, current + 1)
       }
+    }
+  }
+
+  override fun refreshQueue(songs: List<Song>) = withController {
+    val byId = songs.associateBy { song -> song.id.toString() }
+    for (index in 0 until it.mediaItemCount) {
+      val queued = it.getMediaItemAt(index)
+      val fresh = byId[queued.mediaId]?.toMediaItem(coversDir) ?: continue
+      // Solo se toca la pista si de verdad cambió algo que se muestra.
+      if (fresh.toQueueEntry() != queued.toQueueEntry()) it.replaceMediaItem(index, fresh)
     }
   }
 

@@ -20,6 +20,8 @@ data class QueueEntry(
   val artist: String?,
   val album: String?,
   val albumId: Long,
+  /** Ruta de la carátula elegida por el usuario para su álbum; null si usa la del archivo. */
+  val coverPath: String? = null,
 )
 
 /** La cola tal como quedó: qué pistas, cuál sonaba, por dónde iba y con qué modos. */
@@ -31,7 +33,9 @@ data class SavedQueue(
   val repeatMode: RepeatMode,
 )
 
-internal fun Song.toMediaItem(): MediaItem = QueueEntry(id, title, artist, album, albumId).toMediaItem()
+/** [coversDir] es la carpeta donde la app guarda las carátulas elegidas. */
+internal fun Song.toMediaItem(coversDir: java.io.File): MediaItem =
+  QueueEntry(id, title, artist, album, albumId, customCover?.let { java.io.File(coversDir, it).path }).toMediaItem()
 
 internal fun QueueEntry.toMediaItem(): MediaItem =
   MediaItem.Builder()
@@ -42,14 +46,27 @@ internal fun QueueEntry.toMediaItem(): MediaItem =
         .setTitle(title)
         .setArtist(artist)
         .setAlbumTitle(album)
-        .setArtworkUri(ContentUris.withAppendedId(albumArtBase, albumId))
+        // Con carátula elegida, la dirección de la imagen cambia: así el reproductor nota el cambio y
+        // vuelve a pintar la notificación. (Los extras solos no cuentan como cambio.)
+        .setArtworkUri(
+          if (coverPath != null) Uri.fromFile(java.io.File(coverPath))
+          else ContentUris.withAppendedId(albumArtBase, albumId)
+        )
         // El id del álbum viaja en los extras para poder guardar la cola desde el servicio.
-        .setExtras(android.os.Bundle().apply { putLong(EXTRA_ALBUM_ID, albumId) })
+        .setExtras(
+          android.os.Bundle().apply {
+            putLong(EXTRA_ALBUM_ID, albumId)
+            if (coverPath != null) putString(EXTRA_COVER_PATH, coverPath)
+          }
+        )
         .build()
     )
     .build()
 
 private const val EXTRA_ALBUM_ID = "albumId"
+
+/** Extra con la ruta de la carátula elegida; lo lee el servicio para pintar la notificación. */
+internal const val EXTRA_COVER_PATH = "coverPath"
 
 internal fun MediaItem.toQueueEntry(): QueueEntry? {
   val id = mediaId.toLongOrNull() ?: return null
@@ -59,6 +76,7 @@ internal fun MediaItem.toQueueEntry(): QueueEntry? {
     artist = mediaMetadata.artist?.toString(),
     album = mediaMetadata.albumTitle?.toString(),
     albumId = mediaMetadata.extras?.getLong(EXTRA_ALBUM_ID) ?: 0,
+    coverPath = mediaMetadata.extras?.getString(EXTRA_COVER_PATH),
   )
 }
 
@@ -92,6 +110,7 @@ internal fun SavedQueue.toJson(): String =
               .put("artist", e.artist ?: JSONObject.NULL)
               .put("album", e.album ?: JSONObject.NULL)
               .put("albumId", e.albumId)
+              .put("coverPath", e.coverPath ?: JSONObject.NULL)
           )
         }
       },
@@ -112,6 +131,7 @@ internal fun savedQueueFromJson(text: String): SavedQueue? =
             artist = if (o.isNull("artist")) null else o.getString("artist"),
             album = if (o.isNull("album")) null else o.getString("album"),
             albumId = o.optLong("albumId"),
+            coverPath = if (o.isNull("coverPath")) null else o.getString("coverPath"),
           )
         }
       if (entries.isEmpty()) return null

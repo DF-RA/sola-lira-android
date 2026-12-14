@@ -295,7 +295,9 @@ class MainScreenViewModel(
     }
   }
 
+  /** Lleva el cambio de carátula a la cola (para la notificación) y borra las imágenes sin uso. */
   private suspend fun sweepCovers() {
+    library?.let { playback.refreshQueue(it.songs) }
     coverStore.sweep(metadata.byPath.values.mapNotNull { it[MetaField.COVER] }.toSet())
   }
 
