@@ -74,6 +74,9 @@ internal fun NowPlayingScreen(
           modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
           style = MaterialTheme.typography.titleMedium,
         )
+        IconButton(onClick = { actions.onOpenOverlay(Overlay.QUEUE) }) {
+          Icon(painterResource(R.drawable.ic_queue_music), stringResource(R.string.queue_open))
+        }
         IconButton(onClick = actions.onToggleFavoriteOfCurrent) {
           Icon(
             painter = painterResource(if (isFavorite) R.drawable.ic_favorite else R.drawable.ic_favorite_border),

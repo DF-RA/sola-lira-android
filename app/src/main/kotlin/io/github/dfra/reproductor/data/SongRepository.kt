@@ -16,6 +16,8 @@ class MediaStoreSongRepository(private val contentResolver: ContentResolver) : S
   override suspend fun loadSongs(): List<Song> =
     withContext(Dispatchers.IO) {
       val hasRelativePath = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+      // El índice entrega el género como columna desde Android 11.
+      val hasGenre = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
       val collection =
         if (hasRelativePath) {
           MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL)
@@ -36,8 +38,10 @@ class MediaStoreSongRepository(private val contentResolver: ContentResolver) : S
           MediaStore.Audio.Media.DURATION,
           MediaStore.Audio.Media.TRACK,
           MediaStore.Audio.Media.DISPLAY_NAME,
+          MediaStore.Audio.Media.SIZE,
+          MediaStore.Audio.Media.MIME_TYPE,
           pathColumn,
-        )
+        ) + if (hasGenre) arrayOf(MediaStore.Audio.Media.GENRE) else emptyArray()
       val songs = ArrayList<Song>()
       contentResolver
         .query(
@@ -57,6 +61,9 @@ class MediaStoreSongRepository(private val contentResolver: ContentResolver) : S
           val trackCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.TRACK)
           val nameCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DISPLAY_NAME)
           val pathCol = cursor.getColumnIndexOrThrow(pathColumn)
+          val sizeCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.SIZE)
+          val mimeCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.MIME_TYPE)
+          val genreCol = if (hasGenre) cursor.getColumnIndex(MediaStore.Audio.Media.GENRE) else -1
           songs.ensureCapacity(cursor.count)
           while (cursor.moveToNext()) {
             val path = cursor.getString(pathCol).orEmpty()
@@ -71,6 +78,9 @@ class MediaStoreSongRepository(private val contentResolver: ContentResolver) : S
                 track = cursor.getInt(trackCol),
                 folder = if (hasRelativePath) path.trimEnd('/') else path.substringBeforeLast('/', ""),
                 fileName = cursor.getString(nameCol).orEmpty(),
+                genre = if (genreCol >= 0) cursor.getString(genreCol).knownOrNull() else null,
+                sizeBytes = cursor.getLong(sizeCol),
+                mimeType = cursor.getString(mimeCol),
               )
           }
         }

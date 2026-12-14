@@ -1,0 +1,203 @@
+package io.github.dfra.reproductor.ui.main
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import io.github.dfra.reproductor.R
+import io.github.dfra.reproductor.playback.EqualizerState
+import io.github.dfra.reproductor.playback.PlaybackState
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ExtraScaffold(title: String, subtitle: String?, onBack: () -> Unit, modifier: Modifier, content: @Composable () -> Unit) {
+  Scaffold(
+    modifier = modifier,
+    topBar = {
+      TopAppBar(
+        title = {
+          Column {
+            Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (subtitle != null) {
+              Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+          }
+        },
+        navigationIcon = {
+          IconButton(onClick = onBack) {
+            Icon(painterResource(R.drawable.ic_arrow_back), stringResource(R.string.back))
+          }
+        },
+      )
+    },
+  ) { innerPadding ->
+    Box(modifier = Modifier.fillMaxSize().padding(innerPadding)) { content() }
+  }
+}
+
+/** La cola de reproducción: qué viene, saltar a una pista, quitar o cambiar el orden. */
+@Composable
+internal fun QueueScreen(state: PlaybackState, actions: ScreenActions, modifier: Modifier = Modifier) {
+  val entries = remember(state.queueVersion, state.queueSize) { actions.queueSnapshot() }
+  ExtraScaffold(
+    title = stringResource(R.string.queue_title),
+    subtitle = pluralStringResource(R.plurals.song_count, entries.size, entries.size),
+    onBack = actions.onBack,
+    modifier = modifier,
+  ) {
+    Column(modifier = Modifier.fillMaxSize()) {
+      if (state.isShuffleOn) {
+        Text(
+          text = stringResource(R.string.queue_shuffle_note),
+          modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+      }
+      LazyColumn(modifier = Modifier.fillMaxSize()) {
+        itemsIndexed(entries) { index, entry ->
+          val isCurrent = index == state.currentIndex
+          ListItem(
+            modifier = Modifier.clickable { actions.onPlayQueueItem(index) },
+            leadingContent = { Text("${index + 1}", modifier = Modifier.width(32.dp), textAlign = TextAlign.End) },
+            headlineContent = {
+              Text(
+                text = entry.title,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                fontWeight = if (isCurrent) FontWeight.SemiBold else null,
+              )
+            },
+            supportingContent = {
+              Text(entry.artist ?: stringResource(R.string.unknown_artist), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            },
+            trailingContent = {
+              OverflowMenu { close ->
+                DropdownMenuItem(
+                  text = { Text(stringResource(R.string.move_up)) },
+                  enabled = index > 0,
+                  onClick = { close(); actions.onMoveInQueue(index, index - 1) },
+                )
+                DropdownMenuItem(
+                  text = { Text(stringResource(R.string.move_down)) },
+                  enabled = index < entries.lastIndex,
+                  onClick = { close(); actions.onMoveInQueue(index, index + 1) },
+                )
+                DropdownMenuItem(
+                  text = { Text(stringResource(R.string.remove_from_queue)) },
+                  onClick = { close(); actions.onRemoveFromQueue(index) },
+                )
+              }
+            },
+          )
+        }
+      }
+    }
+  }
+}
+
+internal fun frequencyLabel(hz: Int): String =
+  when {
+    hz < 1000 -> "$hz Hz"
+    hz % 1000 < 100 -> "${hz / 1000} kHz"
+    else -> "${hz / 1000},${hz % 1000 / 100} kHz"
+  }
+
+internal fun decibelLabel(level: Int): String {
+  val tenths = level / 10
+  val sign = if (tenths > 0) "+" else if (tenths < 0) "−" else ""
+  val abs = kotlin.math.abs(tenths)
+  return "$sign${abs / 10},${abs % 10} dB"
+}
+
+/** Ecualizador del sistema: interruptor, preajustes y un deslizador por banda. */
+@Composable
+internal fun EqualizerScreen(state: EqualizerState?, actions: ScreenActions, modifier: Modifier = Modifier) {
+  ExtraScaffold(title = stringResource(R.string.equalizer), subtitle = null, onBack = actions.onBack, modifier = modifier) {
+    if (state == null || state.bands.isEmpty()) {
+      Box(modifier = Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+        Text(stringResource(R.string.equalizer_unavailable), textAlign = TextAlign.Center)
+      }
+      return@ExtraScaffold
+    }
+    Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
+      Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(stringResource(R.string.equalizer_enabled), modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+        Switch(checked = state.isEnabled, onCheckedChange = actions.onEqualizerEnabled)
+      }
+      if (state.presets.isNotEmpty()) {
+        Row(
+          modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 8.dp),
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+          state.presets.forEachIndexed { index, name ->
+            FilterChip(
+              selected = state.preset == index,
+              onClick = { actions.onEqualizerPreset(index) },
+              label = { Text(name) },
+              enabled = state.isEnabled,
+            )
+          }
+        }
+      }
+      state.bands.forEachIndexed { index, band ->
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+          Text(frequencyLabel(band.centerHz), modifier = Modifier.width(72.dp), style = MaterialTheme.typography.bodyMedium)
+          Slider(
+            value = band.level.toFloat(),
+            onValueChange = { actions.onBandLevel(index, it.toInt()) },
+            valueRange = state.minLevel.toFloat()..state.maxLevel.toFloat(),
+            enabled = state.isEnabled,
+            modifier = Modifier.weight(1f),
+          )
+          Text(
+            text = decibelLabel(band.level),
+            modifier = Modifier.width(80.dp),
+            textAlign = TextAlign.End,
+            style = MaterialTheme.typography.bodyMedium,
+          )
+        }
+      }
+      Text(
+        text = stringResource(R.string.equalizer_note),
+        modifier = Modifier.padding(top = 16.dp),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+      )
+    }
+  }
+}

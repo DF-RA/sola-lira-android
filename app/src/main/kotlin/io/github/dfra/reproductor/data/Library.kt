@@ -20,16 +20,24 @@ data class Library(
   val albums: List<SongGroup>,
   val artists: List<SongGroup>,
   val folders: List<SongGroup>,
+  val genres: List<SongGroup> = emptyList(),
+  /** Canciones que el usuario ocultó; no aparecen en nada de lo anterior. */
+  val hidden: List<Song> = emptyList(),
+  /** Canciones repetidas, con cada grupo de copias junto. */
+  val duplicates: List<Song> = emptyList(),
 ) {
   companion object {
     val EMPTY = Library(emptyList(), emptyList(), emptyList(), emptyList())
 
-    fun from(songs: List<Song>): Library =
+    fun from(songs: List<Song>, hidden: List<Song> = emptyList()): Library =
       Library(
         songs = songs,
         albums = groupAlbums(songs),
         artists = groupArtists(songs),
         folders = groupFolders(songs),
+        genres = groupGenres(songs),
+        hidden = hidden,
+        duplicates = findDuplicates(songs),
       )
   }
 }
@@ -91,6 +99,30 @@ internal fun groupFolders(songs: List<Song>): List<SongGroup> =
       )
     }
     .sortedWith(byGroupTitle)
+
+internal fun groupGenres(songs: List<Song>): List<SongGroup> =
+  songs
+    .groupBy { it.genre?.fold() }
+    .map { (foldedName, tracks) ->
+      SongGroup(
+        key = "genre:${foldedName.orEmpty()}",
+        title = tracks.first().genre,
+        songs = tracks.sortedWith(compareBy<Song>({ it.artist?.fold() }, { it.album?.fold() }).then(byTrack)),
+      )
+    }
+    .sortedWith(byGroupTitle)
+
+/**
+ * Copias de una misma canción: mismo título y artista y casi la misma duración (dos segundos de
+ * margen, porque dos codificaciones del mismo tema no duran exactamente igual).
+ */
+internal fun findDuplicates(songs: List<Song>): List<Song> =
+  songs
+    .groupBy { Triple(it.title.fold(), it.artist?.fold(), it.durationMs / 2000) }
+    .values
+    .filter { it.size > 1 }
+    .sortedBy { it.first().title.fold() }
+    .flatten()
 
 /** Canciones cuyo título, artista o álbum contiene [query], sin distinguir mayúsculas ni tildes. */
 fun searchSongs(songs: List<Song>, query: String): List<Song> {

@@ -14,6 +14,10 @@ data class Song(
   val folder: String = "",
   /** Nombre del archivo con su extensión. */
   val fileName: String = "",
+  /** Género según el archivo o lo guardado en la app; null si no se sabe. */
+  val genre: String? = null,
+  val sizeBytes: Long = 0,
+  val mimeType: String? = null,
 ) {
   /** Carpeta y nombre de archivo: identifica la canción aunque el sistema le cambie el id. */
   val path: String

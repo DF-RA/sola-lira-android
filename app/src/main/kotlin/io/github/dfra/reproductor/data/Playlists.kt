@@ -39,6 +39,10 @@ interface PlaylistRepository {
 
 const val FAVORITES_KEY = "favorites"
 
+const val HIDDEN_KEY = "hidden"
+
+const val DUPLICATES_KEY = "duplicates"
+
 fun playlistKey(id: Long) = "playlist:$id"
 
 /** Id de la lista que nombra [key], o null si la clave es de otra cosa. */
@@ -64,6 +68,9 @@ fun resolveGroup(key: String, library: Library, data: PlaylistData): SongGroup? 
       data.playlists.firstOrNull { playlistKey(it.id) == key }?.let { playlistGroup(library, it) }
     key.startsWith("album:") -> library.albums.firstOrNull { it.key == key }
     key.startsWith("artist:") -> library.artists.firstOrNull { it.key == key }
+    key.startsWith("genre:") -> library.genres.firstOrNull { it.key == key }
+    key == HIDDEN_KEY -> SongGroup(key = HIDDEN_KEY, title = null, songs = library.hidden)
+    key == DUPLICATES_KEY -> SongGroup(key = DUPLICATES_KEY, title = null, songs = library.duplicates)
     else -> library.folders.firstOrNull { it.key == key }
   }
 
@@ -71,9 +78,9 @@ fun resolveGroup(key: String, library: Library, data: PlaylistData): SongGroup? 
 internal fun movedIndex(index: Int, delta: Int, size: Int): Int = (index + delta).coerceIn(0, size - 1)
 
 /** Listas y favoritas en una base SQLite propia, sin librerías añadidas. */
-class SqlitePlaylistRepository(context: Context) : PlaylistRepository {
+class SqlitePlaylistRepository(context: Context) : PlaylistRepository, MetadataRepository {
   private val helper =
-    object : SQLiteOpenHelper(context.applicationContext, "listas.db", null, 1) {
+    object : SQLiteOpenHelper(context.applicationContext, "listas.db", null, 2) {
       override fun onConfigure(db: SQLiteDatabase) {
         db.setForeignKeyConstraintsEnabled(true)
       }
@@ -87,9 +94,20 @@ class SqlitePlaylistRepository(context: Context) : PlaylistRepository {
             "PRIMARY KEY (playlist_id, path))"
         )
         db.execSQL("CREATE TABLE favorite (path TEXT PRIMARY KEY, added_at INTEGER NOT NULL)")
+        createMetadata(db)
       }
 
-      override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+      override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        if (oldVersion < 2) createMetadata(db)
+      }
+
+      /** Una fila por canción y campo: admite campos nuevos sin cambiar la tabla. */
+      private fun createMetadata(db: SQLiteDatabase) {
+        db.execSQL(
+          "CREATE TABLE metadata (path TEXT NOT NULL, field TEXT NOT NULL, value TEXT NOT NULL, " +
+            "PRIMARY KEY (path, field))"
+        )
+      }
     }
 
   private suspend fun <T> io(block: (SQLiteDatabase) -> T): T =
@@ -175,6 +193,38 @@ class SqlitePlaylistRepository(context: Context) : PlaylistRepository {
           "playlist_id = ? AND path = ?",
           arrayOf("$playlistId", p),
         )
+      }
+      db.setTransactionSuccessful()
+    } finally {
+      db.endTransaction()
+    }
+  }
+
+  override suspend fun loadMetadata(): MetadataData = io { db ->
+    val byPath = HashMap<String, MutableMap<String, String>>()
+    db.rawQuery("SELECT path, field, value FROM metadata", null).use { c ->
+      while (c.moveToNext()) {
+        byPath.getOrPut(c.getString(0)) { HashMap() }[c.getString(1)] = c.getString(2)
+      }
+    }
+    MetadataData(byPath)
+  }
+
+  override suspend fun setField(paths: Collection<String>, field: String, value: String?) = io { db ->
+    db.beginTransaction()
+    try {
+      for (path in paths) {
+        if (value == null) {
+          db.delete("metadata", "path = ? AND field = ?", arrayOf(path, field))
+        } else {
+          val row =
+            ContentValues().apply {
+              put("path", path)
+              put("field", field)
+              put("value", value)
+            }
+          db.insertWithOnConflict("metadata", null, row, SQLiteDatabase.CONFLICT_REPLACE)
+        }
       }
       db.setTransactionSuccessful()
     } finally {

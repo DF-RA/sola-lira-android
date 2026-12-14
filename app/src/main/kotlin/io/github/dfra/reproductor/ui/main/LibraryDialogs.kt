@@ -1,6 +1,7 @@
 package io.github.dfra.reproductor.ui.main
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -8,21 +9,27 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.dfra.reproductor.R
 import io.github.dfra.reproductor.data.Playlist
 import io.github.dfra.reproductor.data.PlaylistData
 import io.github.dfra.reproductor.data.Song
+import io.github.dfra.reproductor.data.formatDuration
+import kotlinx.coroutines.delay
 
 /** Los diálogos de la biblioteca; solo uno abierto a la vez. */
 internal sealed interface LibraryDialog {
@@ -34,12 +41,24 @@ internal sealed interface LibraryDialog {
   data class Rename(val playlist: Playlist) : LibraryDialog
 
   data class Delete(val playlist: Playlist) : LibraryDialog
+
+  /** Asigna un género a todas las [songs] de una vez. */
+  data class Genre(val songs: List<Song>) : LibraryDialog
+
+  data class EditTags(val song: Song) : LibraryDialog
+
+  data class Details(val song: Song) : LibraryDialog
+
+  data object SleepTimer : LibraryDialog
 }
 
 @Composable
 internal fun LibraryDialogHost(
   dialog: LibraryDialog,
   playlists: PlaylistData,
+  /** Géneros que ya existen en la biblioteca, para elegir uno sin escribirlo. */
+  genres: List<String>,
+  sleepTimerEndsAt: Long?,
   actions: ScreenActions,
   onDialog: (LibraryDialog?) -> Unit,
 ) {
@@ -53,16 +72,10 @@ internal fun LibraryDialogHost(
           Column(modifier = Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {
             if (playlists.playlists.isEmpty()) Text(stringResource(R.string.no_playlists_yet))
             playlists.playlists.forEach { playlist ->
-              Text(
-                text = playlist.name,
-                modifier =
-                  Modifier.fillMaxWidth()
-                    .clickable {
-                      actions.onAddToPlaylist(playlist.id, dialog.song)
-                      dismiss()
-                    }
-                    .padding(vertical = 12.dp),
-              )
+              PickRow(playlist.name) {
+                actions.onAddToPlaylist(playlist.id, dialog.song)
+                dismiss()
+              }
             }
           }
         },
@@ -76,6 +89,7 @@ internal fun LibraryDialogHost(
     is LibraryDialog.NewPlaylist ->
       NameDialog(
         title = stringResource(R.string.new_playlist),
+        label = stringResource(R.string.playlist_name),
         initialName = "",
         confirmLabel = stringResource(R.string.create),
         onConfirm = { actions.onCreatePlaylist(it, dialog.firstSong) },
@@ -84,6 +98,7 @@ internal fun LibraryDialogHost(
     is LibraryDialog.Rename ->
       NameDialog(
         title = stringResource(R.string.rename_playlist),
+        label = stringResource(R.string.playlist_name),
         initialName = dialog.playlist.name,
         confirmLabel = stringResource(R.string.save),
         onConfirm = { actions.onRenamePlaylist(dialog.playlist.id, it) },
@@ -106,12 +121,22 @@ internal fun LibraryDialogHost(
         },
         dismissButton = { TextButton(onClick = dismiss) { Text(stringResource(R.string.cancel)) } },
       )
+    is LibraryDialog.Genre -> GenreDialog(dialog.songs, genres, actions, dismiss)
+    is LibraryDialog.EditTags -> TagEditorDialog(dialog.song, actions, dismiss)
+    is LibraryDialog.Details -> DetailsDialog(dialog.song, dismiss)
+    LibraryDialog.SleepTimer -> SleepTimerDialog(sleepTimerEndsAt, actions, dismiss)
   }
+}
+
+@Composable
+private fun PickRow(text: String, onClick: () -> Unit) {
+  Text(text = text, modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 12.dp))
 }
 
 @Composable
 private fun NameDialog(
   title: String,
+  label: String,
   initialName: String,
   confirmLabel: String,
   onConfirm: (String) -> Unit,
@@ -122,12 +147,7 @@ private fun NameDialog(
     onDismissRequest = onDismiss,
     title = { Text(title) },
     text = {
-      OutlinedTextField(
-        value = name,
-        onValueChange = { name = it },
-        singleLine = true,
-        label = { Text(stringResource(R.string.playlist_name)) },
-      )
+      OutlinedTextField(value = name, onValueChange = { name = it }, singleLine = true, label = { Text(label) })
     },
     confirmButton = {
       TextButton(
@@ -141,5 +161,168 @@ private fun NameDialog(
       }
     },
     dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+  )
+}
+
+/** Escribir un género o elegir uno existente, para una canción o para todas las de un grupo. */
+@Composable
+private fun GenreDialog(songs: List<Song>, genres: List<String>, actions: ScreenActions, onDismiss: () -> Unit) {
+  val shared = songs.map { it.genre }.distinct().singleOrNull().orEmpty()
+  var genre by remember { mutableStateOf(shared) }
+  val apply = { value: String ->
+    actions.onSetGenre(songs, value)
+    onDismiss()
+  }
+  AlertDialog(
+    onDismissRequest = onDismiss,
+    title = { Text(stringResource(R.string.assign_genre_title)) },
+    text = {
+      Column {
+        Text(
+          text = pluralStringResource(R.plurals.genre_applies_to, songs.size, songs.size),
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        OutlinedTextField(
+          value = genre,
+          onValueChange = { genre = it },
+          singleLine = true,
+          label = { Text(stringResource(R.string.genre)) },
+          modifier = Modifier.padding(top = 8.dp),
+        )
+        Column(modifier = Modifier.heightIn(max = 220.dp).verticalScroll(rememberScrollState())) {
+          genres.forEach { existing -> PickRow(existing) { apply(existing) } }
+        }
+      }
+    },
+    confirmButton = { TextButton(onClick = { apply(genre) }) { Text(stringResource(R.string.save)) } },
+    dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+  )
+}
+
+/** Corrige título, artista, álbum y género. Se guarda en la app; el archivo no se modifica. */
+@Composable
+private fun TagEditorDialog(song: Song, actions: ScreenActions, onDismiss: () -> Unit) {
+  var title by remember { mutableStateOf(song.title) }
+  var artist by remember { mutableStateOf(song.artist.orEmpty()) }
+  var album by remember { mutableStateOf(song.album.orEmpty()) }
+  var genre by remember { mutableStateOf(song.genre.orEmpty()) }
+  AlertDialog(
+    onDismissRequest = onDismiss,
+    title = { Text(stringResource(R.string.edit_tags_title)) },
+    text = {
+      Column(
+        modifier = Modifier.verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+      ) {
+        OutlinedTextField(title, { title = it }, singleLine = true, label = { Text(stringResource(R.string.tag_title)) })
+        OutlinedTextField(artist, { artist = it }, singleLine = true, label = { Text(stringResource(R.string.tag_artist)) })
+        OutlinedTextField(album, { album = it }, singleLine = true, label = { Text(stringResource(R.string.tag_album)) })
+        OutlinedTextField(genre, { genre = it }, singleLine = true, label = { Text(stringResource(R.string.genre)) })
+        Text(
+          text = stringResource(R.string.edit_tags_note),
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+      }
+    },
+    confirmButton = {
+      TextButton(
+        onClick = {
+          actions.onEditTags(song, TagEdit(title, artist, album, genre))
+          onDismiss()
+        }
+      ) {
+        Text(stringResource(R.string.save))
+      }
+    },
+    dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+  )
+}
+
+internal fun formatSize(bytes: Long): String =
+  if (bytes >= 1024 * 1024) "%.1f MB".format(bytes / (1024.0 * 1024.0)) else "%d KB".format(bytes / 1024)
+
+/** Calidad aproximada en kbps a partir del tamaño y la duración; null si falta alguno. */
+internal fun bitrateKbps(sizeBytes: Long, durationMs: Long): Long? =
+  if (sizeBytes <= 0 || durationMs <= 0) null else sizeBytes * 8 / durationMs
+
+@Composable
+private fun DetailsDialog(song: Song, onDismiss: () -> Unit) {
+  val unknown = stringResource(R.string.unknown_value)
+  val rows =
+    listOf(
+      R.string.tag_title to song.title,
+      R.string.tag_artist to (song.artist ?: unknown),
+      R.string.tag_album to (song.album ?: unknown),
+      R.string.genre to (song.genre ?: unknown),
+      R.string.detail_duration to formatDuration(song.durationMs),
+      R.string.detail_format to (song.mimeType ?: song.fileName.substringAfterLast('.', unknown)),
+      R.string.detail_size to if (song.sizeBytes > 0) formatSize(song.sizeBytes) else unknown,
+      R.string.detail_bitrate to (bitrateKbps(song.sizeBytes, song.durationMs)?.let { "$it kbps" } ?: unknown),
+      R.string.detail_path to song.path,
+    )
+  AlertDialog(
+    onDismissRequest = onDismiss,
+    title = { Text(stringResource(R.string.details)) },
+    text = {
+      Column(
+        modifier = Modifier.verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+      ) {
+        rows.forEach { (label, value) ->
+          Column {
+            Text(stringResource(label), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(value)
+          }
+        }
+      }
+    },
+    confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) } },
+  )
+}
+
+private val SLEEP_OPTIONS_MINUTES = listOf(15, 30, 45, 60, 90)
+
+@Composable
+private fun SleepTimerDialog(endsAt: Long?, actions: ScreenActions, onDismiss: () -> Unit) {
+  var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+  LaunchedEffect(endsAt) {
+    while (endsAt != null) {
+      now = System.currentTimeMillis()
+      delay(1000)
+    }
+  }
+  AlertDialog(
+    onDismissRequest = onDismiss,
+    title = { Text(stringResource(R.string.sleep_timer)) },
+    text = {
+      Column {
+        if (endsAt != null) {
+          Text(stringResource(R.string.sleep_timer_active, formatDuration((endsAt - now).coerceAtLeast(0))))
+        } else {
+          Text(stringResource(R.string.sleep_timer_hint))
+        }
+        SLEEP_OPTIONS_MINUTES.forEach { minutes ->
+          PickRow(pluralStringResource(R.plurals.minutes, minutes, minutes)) {
+            actions.onStartSleepTimer(minutes)
+            onDismiss()
+          }
+        }
+      }
+    },
+    confirmButton = {
+      if (endsAt != null) {
+        TextButton(
+          onClick = {
+            actions.onCancelSleepTimer()
+            onDismiss()
+          }
+        ) {
+          Text(stringResource(R.string.sleep_timer_cancel))
+        }
+      }
+    },
+    dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) } },
   )
 }

@@ -86,6 +86,57 @@ class LibraryTest {
   }
 
   @Test
+  fun genres_mergeCaseAndAccents_andUnknownGoesLast() {
+    val songs =
+      listOf(
+        song(1, "A").copy(genre = "Rock"),
+        song(2, "B").copy(genre = "rock"),
+        song(3, "C").copy(genre = null),
+        song(4, "D").copy(genre = "Jazz"),
+      )
+    val genres = groupGenres(songs)
+    assertEquals(listOf("Jazz", "Rock", null), genres.map { it.title })
+    assertEquals(2, genres[1].songs.size)
+  }
+
+  @Test
+  fun duplicates_areSameTitleAndArtistWithAlmostTheSameLength() {
+    val songs =
+      listOf(
+        Song(1, "Farther East", "Ras Amerlock", "Uno", 1, 323_387),
+        Song(2, "farther east", "Ras Amerlock", "Dos", 2, 323_918),
+        Song(3, "Farther East", "Otro artista", "Tres", 3, 323_387),
+        Song(4, "Farther East", "Ras Amerlock", "En vivo", 4, 500_000),
+      )
+    assertEquals(listOf(1L, 2L), findDuplicates(songs).map { it.id })
+  }
+
+  @Test
+  fun applyMetadata_overridesFields_andSeparatesHidden() {
+    val songs = listOf(song(1, "A").copy(fileName = "a.mp3"), song(2, "B").copy(fileName = "b.mp3"))
+    val data =
+      MetadataData(
+        mapOf(
+          "Music/Prueba/a.mp3" to mapOf(MetaField.TITLE to "Nuevo", MetaField.GENRE to "Jazz"),
+          "Music/Prueba/b.mp3" to mapOf(MetaField.HIDDEN to "1"),
+        )
+      )
+    val applied = applyMetadata(songs, data)
+    assertEquals("Nuevo", applied.visible.single().title)
+    assertEquals("Jazz", applied.visible.single().genre)
+    assertEquals("Artista", applied.visible.single().artist)
+    assertEquals(listOf(2L), applied.hidden.map { it.id })
+  }
+
+  @Test
+  fun overrideFor_keepsOnlyRealChanges() {
+    assertNull(overrideFor("  ", "Rock"))
+    assertNull(overrideFor(" Rock ", "Rock"))
+    assertEquals("Jazz", overrideFor(" Jazz ", "Rock"))
+    assertEquals("Jazz", overrideFor("Jazz", null))
+  }
+
+  @Test
   fun search_ignoresCaseAndAccents_andLooksAtArtistAndAlbum() {
     val songs =
       listOf(

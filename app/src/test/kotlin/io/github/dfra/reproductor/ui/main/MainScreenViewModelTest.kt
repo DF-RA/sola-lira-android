@@ -2,6 +2,9 @@ package io.github.dfra.reproductor.ui.main
 
 import io.github.dfra.reproductor.data.FAVORITES_KEY
 import io.github.dfra.reproductor.data.Library
+import io.github.dfra.reproductor.data.MetaField
+import io.github.dfra.reproductor.data.MetadataData
+import io.github.dfra.reproductor.data.MetadataRepository
 import io.github.dfra.reproductor.data.Playlist
 import io.github.dfra.reproductor.data.PlaylistData
 import io.github.dfra.reproductor.data.PlaylistRepository
@@ -44,7 +47,8 @@ class MainScreenViewModelTest {
     songs: FakeSongRepository = FakeSongRepository(),
     playback: FakePlayback = FakePlayback(),
     playlists: FakePlaylists = FakePlaylists(),
-  ) = MainScreenViewModel(songs, playback, playlists)
+    metadata: FakeMetadata = FakeMetadata(),
+  ) = MainScreenViewModel(songs, playback, playlists, metadata)
 
   @Test
   fun uiState_startsWaitingForPermission() {
@@ -102,8 +106,90 @@ class MainScreenViewModelTest {
 
     viewModel.onBack()
 
-    assertEquals(false, viewModel.browsing.value.isNowPlayingOpen)
+    assertNull(viewModel.browsing.value.overlay)
     assertEquals("album:10", viewModel.browsing.value.openKey)
+  }
+
+  @Test
+  fun onBack_fromQueue_returnsToNowPlaying() {
+    val viewModel = viewModel()
+    viewModel.onOpenOverlay(Overlay.QUEUE)
+    viewModel.onBack()
+    assertEquals(Overlay.NOW_PLAYING, viewModel.browsing.value.overlay)
+  }
+
+  private fun MainScreenViewModel.library() = (uiState.value as MainScreenUiState.Success).library
+
+  @Test
+  fun onSetGenre_assignsToAllSongs_andEmptyGoesBackToTheFile() = runTest {
+    val viewModel = viewModel()
+    viewModel.loadSongs()
+    assertEquals(listOf(null), viewModel.library().genres.map { it.title })
+
+    viewModel.onSetGenre(SAMPLE, "  Jazz ")
+    assertEquals(listOf("Jazz"), viewModel.library().genres.map { it.title })
+    assertEquals(2, viewModel.library().genres.single().songs.size)
+
+    viewModel.onSetGenre(SAMPLE, "")
+    assertEquals(listOf(null), viewModel.library().genres.map { it.title })
+  }
+
+  @Test
+  fun onEditTags_showsTheEdit_andKeepsNothingWhenEqualToTheFile() = runTest {
+    val metadata = FakeMetadata()
+    val viewModel = viewModel(metadata = metadata)
+    viewModel.loadSongs()
+
+    viewModel.onEditTags(SAMPLE[1], TagEdit(title = "Other", artist = "Alguien", album = "", genre = "Rock"))
+
+    val edited = viewModel.library().songs.first { it.id == 2L }
+    assertEquals("Alguien", edited.artist)
+    assertEquals("Rock", edited.genre)
+    assertNull(edited.album)
+    assertEquals(setOf(MetaField.ARTIST, MetaField.GENRE), metadata.saved["Music/b.mp3"]?.keys)
+  }
+
+  @Test
+  fun onHide_removesFromLibrary_andOnUnhideBringsBack() = runTest {
+    val viewModel = viewModel()
+    viewModel.loadSongs()
+
+    viewModel.onHide(listOf(SAMPLE[0]))
+    assertEquals(listOf(2L), viewModel.library().songs.map { it.id })
+    assertEquals(listOf(1L), viewModel.library().hidden.map { it.id })
+    assertTrue(viewModel.library().albums.none { it.title == "Album" })
+
+    viewModel.onUnhide(SAMPLE[0])
+    assertEquals(2, viewModel.library().songs.size)
+    assertTrue(viewModel.library().hidden.isEmpty())
+  }
+
+  @Test
+  fun onGoToAlbum_andArtist_openTheGroupThatHoldsTheSong() = runTest {
+    val viewModel = viewModel()
+    viewModel.loadSongs()
+    viewModel.onOpenNowPlaying()
+
+    viewModel.onGoToAlbum(SAMPLE[0])
+    assertEquals("album:10", viewModel.browsing.value.openKey)
+    assertNull(viewModel.browsing.value.overlay)
+
+    viewModel.onGoToArtist(SAMPLE[0])
+    assertEquals("artist:artist", viewModel.browsing.value.openKey)
+  }
+
+  @Test
+  fun onShuffleAll_turnsShuffleOn_andOnPlayNextQueuesTheSong() {
+    val playback = FakePlayback()
+    val viewModel = viewModel(playback = playback)
+
+    viewModel.onShuffleAll(SAMPLE)
+    assertEquals(SAMPLE, playback.queue)
+    assertTrue(playback.isShuffled)
+    assertTrue(playback.startIndex in SAMPLE.indices)
+
+    viewModel.onPlayNext(SAMPLE[1])
+    assertEquals(SAMPLE[1], playback.nextUp)
   }
 
   @Test
@@ -182,6 +268,18 @@ class MainScreenViewModelTest {
   }
 
   @Test
+  fun labels_forEqualizerAndDetails() {
+    assertEquals("60 Hz", frequencyLabel(60))
+    assertEquals("3,6 kHz", frequencyLabel(3600))
+    assertEquals("14 kHz", frequencyLabel(14000))
+    assertEquals("+3,0 dB", decibelLabel(300))
+    assertEquals("0,0 dB", decibelLabel(0))
+    assertEquals("−15,0 dB", decibelLabel(-1500))
+    assertEquals(256L, bitrateKbps(3_648_000, 114_000))
+    assertNull(bitrateKbps(0, 114_000))
+  }
+
+  @Test
   fun formatDuration_minutesAndHours() {
     assertEquals("0:00", formatDuration(0))
     assertEquals("0:00", formatDuration(-5))
@@ -210,9 +308,17 @@ private class FakePlayback : PlaybackController {
   var queue: List<Song>? = null
   var startIndex: Int = -1
 
-  override fun playSongs(songs: List<Song>, startIndex: Int) {
+  var isShuffled = false
+  var nextUp: Song? = null
+
+  override fun playSongs(songs: List<Song>, startIndex: Int, shuffle: Boolean) {
     queue = songs
     this.startIndex = startIndex
+    isShuffled = shuffle
+  }
+
+  override fun playNext(song: Song) {
+    nextUp = song
   }
 
   override fun togglePlayPause() {}
@@ -272,5 +378,23 @@ private class FakePlaylists : PlaylistRepository {
     val from = paths.indexOf(path)
     if (from < 0) return
     paths.add(movedIndex(from, delta, paths.size), paths.removeAt(from))
+  }
+}
+
+/** Datos por canción en memoria, con las mismas reglas que la base real. */
+private class FakeMetadata : MetadataRepository {
+  val saved = HashMap<String, MutableMap<String, String>>()
+
+  override suspend fun loadMetadata() = MetadataData(saved.mapValues { it.value.toMap() })
+
+  override suspend fun setField(paths: Collection<String>, field: String, value: String?) {
+    for (path in paths) {
+      if (value == null) {
+        saved[path]?.remove(field)
+        if (saved[path]?.isEmpty() == true) saved.remove(path)
+      } else {
+        saved.getOrPut(path) { HashMap() }[field] = value
+      }
+    }
   }
 }

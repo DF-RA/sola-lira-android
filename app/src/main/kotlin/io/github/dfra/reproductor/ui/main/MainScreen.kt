@@ -1,10 +1,17 @@
 package io.github.dfra.reproductor.ui.main
 
 import android.Manifest
+import android.app.Activity
+import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.MediaScannerConnection
 import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -58,7 +65,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.NavKey
 import io.github.dfra.reproductor.R
+import io.github.dfra.reproductor.data.DUPLICATES_KEY
 import io.github.dfra.reproductor.data.FAVORITES_KEY
+import io.github.dfra.reproductor.data.HIDDEN_KEY
 import io.github.dfra.reproductor.data.Library
 import io.github.dfra.reproductor.data.MediaStoreSongRepository
 import io.github.dfra.reproductor.data.PlaylistData
@@ -71,8 +80,10 @@ import io.github.dfra.reproductor.data.playlistGroup
 import io.github.dfra.reproductor.data.playlistIdOf
 import io.github.dfra.reproductor.data.resolveGroup
 import io.github.dfra.reproductor.data.searchSongs
+import io.github.dfra.reproductor.playback.EqualizerState
 import io.github.dfra.reproductor.playback.Media3PlaybackController
 import io.github.dfra.reproductor.playback.PlaybackState
+import io.github.dfra.reproductor.playback.songUri
 import io.github.dfra.reproductor.ui.theme.ReproductorTheme
 
 /** Permiso para leer audio: cambió de nombre en Android 13. */
@@ -83,31 +94,34 @@ private val audioPermission: String =
     Manifest.permission.READ_EXTERNAL_STORAGE
   }
 
-/** Lo que la pantalla puede pedir. */
-internal class ScreenActions(
-  val onSongClick: (Song, List<Song>) -> Unit = { _, _ -> },
-  val onGroupClick: (String) -> Unit = {},
-  val onTabSelected: (LibraryTab) -> Unit = {},
-  val onQueryChange: (String) -> Unit = {},
-  val onBack: () -> Unit = {},
-  val onPlayPause: () -> Unit = {},
-  val onNext: () -> Unit = {},
-  val onPrevious: () -> Unit = {},
-  val onToggleFavorite: (Song) -> Unit = {},
-  val onCreatePlaylist: (String, Song?) -> Unit = { _, _ -> },
-  val onRenamePlaylist: (Long, String) -> Unit = { _, _ -> },
-  val onDeletePlaylist: (Long) -> Unit = {},
-  val onAddToPlaylist: (Long, Song) -> Unit = { _, _ -> },
-  val onRemoveFromPlaylist: (Long, Song) -> Unit = { _, _ -> },
-  val onMoveInPlaylist: (Long, Song, Int) -> Unit = { _, _, _ -> },
-  val onOpenNowPlaying: () -> Unit = {},
-  val onSeek: (Long) -> Unit = {},
-  val onToggleShuffle: () -> Unit = {},
-  val onCycleRepeat: () -> Unit = {},
-  val onToggleFavoriteOfCurrent: () -> Unit = {},
-  /** Posición dentro de la pista actual, leída en el momento. */
-  val positionMs: () -> Long = { 0 },
-)
+/** Abre el menú de compartir de Android con el archivo de la canción. */
+private fun shareSong(context: Context, song: Song) {
+  val send =
+    Intent(Intent.ACTION_SEND)
+      .setType(song.mimeType ?: "audio/*")
+      .putExtra(Intent.EXTRA_STREAM, songUri(song.id))
+      .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+  runCatching { context.startActivity(Intent.createChooser(send, null)) }
+}
+
+/**
+ * Pide al sistema que vuelva a indexar las carpetas de música y descargas, y avisa al terminar.
+ * Sirve para que aparezcan archivos recién copiados.
+ */
+private fun rescanMedia(context: Context, onDone: () -> Unit) {
+  val folders =
+    listOf(Environment.DIRECTORY_MUSIC, Environment.DIRECTORY_DOWNLOADS).map {
+      Environment.getExternalStoragePublicDirectory(it).path
+    }
+  var pending = folders.size
+  val mainExecutor = ContextCompat.getMainExecutor(context)
+  MediaScannerConnection.scanFile(context.applicationContext, folders.toTypedArray(), null) { _, _ ->
+    mainExecutor.execute {
+      pending--
+      if (pending == 0) onDone()
+    }
+  }
+}
 
 @Suppress("UNUSED_PARAMETER")
 @Composable
@@ -118,22 +132,32 @@ fun MainScreen(
   val context = LocalContext.current
   val appContext = context.applicationContext
   val viewModel: MainScreenViewModel = viewModel {
+    val database = SqlitePlaylistRepository(appContext)
     MainScreenViewModel(
       MediaStoreSongRepository(appContext.contentResolver),
       Media3PlaybackController(appContext),
-      SqlitePlaylistRepository(appContext),
+      database,
+      database,
     )
   }
   val uiState by viewModel.uiState.collectAsStateWithLifecycle()
   val browsing by viewModel.browsing.collectAsStateWithLifecycle()
   val playlists by viewModel.playlists.collectAsStateWithLifecycle()
   val playbackState by viewModel.playbackState.collectAsStateWithLifecycle()
+  val equalizer by viewModel.equalizer.collectAsStateWithLifecycle()
+  val sleepTimerEndsAt by viewModel.sleepTimerEndsAt.collectAsStateWithLifecycle()
   var permissionDenied by rememberSaveable { mutableStateOf(false) }
 
   val permissionLauncher =
     rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
       permissionDenied = !granted
       if (granted) viewModel.loadSongs()
+    }
+
+  // El sistema muestra su propia confirmación antes de borrar un archivo.
+  val deleteLauncher =
+    rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
+      if (result.resultCode == Activity.RESULT_OK) viewModel.loadSongs()
     }
 
   LaunchedEffect(Unit) {
@@ -143,33 +167,62 @@ fun MainScreen(
     if (granted && uiState is MainScreenUiState.NeedsPermission) viewModel.loadSongs()
   }
 
-  BackHandler(enabled = browsing.isNowPlayingOpen || browsing.openKey != null || browsing.query.isNotEmpty()) {
+  BackHandler(enabled = browsing.overlay != null || browsing.openKey != null || browsing.query.isNotEmpty()) {
     viewModel.onBack()
   }
 
   val actions = remember(viewModel) {
     ScreenActions(
-      onSongClick = viewModel::onSongClick,
       onGroupClick = viewModel::onGroupClick,
       onTabSelected = viewModel::onTabSelected,
       onQueryChange = viewModel::onQueryChange,
       onBack = viewModel::onBack,
+      onOpenNowPlaying = viewModel::onOpenNowPlaying,
+      onOpenOverlay = viewModel::onOpenOverlay,
+      onGoToAlbum = viewModel::onGoToAlbum,
+      onGoToArtist = viewModel::onGoToArtist,
+      onSongClick = viewModel::onSongClick,
+      onShuffleAll = viewModel::onShuffleAll,
+      onPlayNext = viewModel::onPlayNext,
       onPlayPause = viewModel::onPlayPauseClick,
       onNext = viewModel::onNextClick,
       onPrevious = viewModel::onPreviousClick,
+      onSeek = viewModel::onSeek,
+      onToggleShuffle = viewModel::onToggleShuffle,
+      onCycleRepeat = viewModel::onCycleRepeat,
+      positionMs = viewModel::currentPositionMs,
+      queueSnapshot = viewModel::queueSnapshot,
+      onPlayQueueItem = viewModel::onPlayQueueItem,
+      onRemoveFromQueue = viewModel::onRemoveFromQueue,
+      onMoveInQueue = viewModel::onMoveInQueue,
+      onEqualizerEnabled = viewModel::onEqualizerEnabled,
+      onBandLevel = viewModel::onBandLevel,
+      onEqualizerPreset = viewModel::onEqualizerPreset,
+      onStartSleepTimer = viewModel::onStartSleepTimer,
+      onCancelSleepTimer = viewModel::onCancelSleepTimer,
       onToggleFavorite = viewModel::onToggleFavorite,
+      onToggleFavoriteOfCurrent = viewModel::onToggleFavoriteOfCurrent,
       onCreatePlaylist = viewModel::onCreatePlaylist,
       onRenamePlaylist = viewModel::onRenamePlaylist,
       onDeletePlaylist = viewModel::onDeletePlaylist,
       onAddToPlaylist = viewModel::onAddToPlaylist,
       onRemoveFromPlaylist = viewModel::onRemoveFromPlaylist,
       onMoveInPlaylist = viewModel::onMoveInPlaylist,
-      onOpenNowPlaying = viewModel::onOpenNowPlaying,
-      onSeek = viewModel::onSeek,
-      onToggleShuffle = viewModel::onToggleShuffle,
-      onCycleRepeat = viewModel::onCycleRepeat,
-      onToggleFavoriteOfCurrent = viewModel::onToggleFavoriteOfCurrent,
-      positionMs = viewModel::currentPositionMs,
+      onSetGenre = viewModel::onSetGenre,
+      onEditTags = viewModel::onEditTags,
+      onHide = viewModel::onHide,
+      onUnhide = viewModel::onUnhide,
+      onShare = { song -> shareSong(context, song) },
+      onDeleteFile = { song ->
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+          val request = MediaStore.createDeleteRequest(appContext.contentResolver, listOf(songUri(song.id)))
+          deleteLauncher.launch(IntentSenderRequest.Builder(request.intentSender).build())
+        }
+      },
+      onRescan = {
+        ArtCache.forgetMissing()
+        rescanMedia(appContext) { viewModel.loadSongs() }
+      },
     )
   }
 
@@ -181,6 +234,8 @@ fun MainScreen(
     browsing = browsing,
     playlists = playlists,
     playbackState = playbackState,
+    equalizer = equalizer,
+    sleepTimerEndsAt = sleepTimerEndsAt,
     actions = actions,
   )
 }
@@ -195,6 +250,8 @@ internal fun MainScreen(
   browsing: Browsing = Browsing(),
   playlists: PlaylistData = PlaylistData(),
   playbackState: PlaybackState = PlaybackState(),
+  equalizer: EqualizerState? = null,
+  sleepTimerEndsAt: Long? = null,
   actions: ScreenActions = ScreenActions(),
 ) {
   val library = (uiState as? MainScreenUiState.Success)?.library
@@ -209,13 +266,25 @@ internal fun MainScreen(
   val favorites = remember(playlists.favorites) { playlists.favorites.toSet() }
   val focusManager = LocalFocusManager.current
 
-  if (browsing.isNowPlayingOpen && playbackState.currentSongId != null) {
-    val currentPath =
-      remember(library, playbackState.currentSongId) {
-        library?.songs?.firstOrNull { it.id == playbackState.currentSongId }?.path
+  when (browsing.overlay) {
+    Overlay.NOW_PLAYING ->
+      if (playbackState.currentSongId != null) {
+        val currentPath =
+          remember(library, playbackState.currentSongId) {
+            library?.songs?.firstOrNull { it.id == playbackState.currentSongId }?.path
+          }
+        NowPlayingScreen(playbackState, isFavorite = currentPath in favorites, actions = actions, modifier = modifier)
+        return
       }
-    NowPlayingScreen(playbackState, isFavorite = currentPath in favorites, actions = actions, modifier = modifier)
-    return
+    Overlay.QUEUE -> {
+      QueueScreen(playbackState, actions, modifier)
+      return
+    }
+    Overlay.EQUALIZER -> {
+      EqualizerScreen(equalizer, actions, modifier)
+      return
+    }
+    null -> Unit
   }
 
   Scaffold(
@@ -238,16 +307,17 @@ internal fun MainScreen(
           }
         },
         actions = {
-          if (openPlaylist != null) {
+          if (library != null) {
             OverflowMenu { close ->
-              DropdownMenuItem(
-                text = { Text(stringResource(R.string.rename_playlist)) },
-                onClick = { close(); dialog = LibraryDialog.Rename(openPlaylist) },
-              )
-              DropdownMenuItem(
-                text = { Text(stringResource(R.string.delete_playlist)) },
-                onClick = { close(); dialog = LibraryDialog.Delete(openPlaylist) },
-              )
+              if (openGroup == null) {
+                LibraryMenu(library, sleepTimerEndsAt != null, actions, close) { dialog = it }
+              } else {
+                GroupMenu(openGroup, actions, close) { dialog = it }
+                if (openPlaylist != null) {
+                  MenuItem(R.string.rename_playlist) { close(); dialog = LibraryDialog.Rename(openPlaylist) }
+                  MenuItem(R.string.delete_playlist) { close(); dialog = LibraryDialog.Delete(openPlaylist) }
+                }
+              }
             }
           }
         },
@@ -270,26 +340,18 @@ internal fun MainScreen(
             SongRows(
               currentSongId = playbackState.currentSongId,
               favorites = favorites,
-              playlistId = openPlaylist?.id,
+              groupKey = openGroup?.key,
               actions = actions,
               onDialog = { dialog = it },
             )
-          if (uiState.library.songs.isEmpty()) {
-            Centered { Text(stringResource(R.string.no_songs)) }
-          } else if (openGroup != null) {
+          if (openGroup != null) {
             if (openGroup.songs.isEmpty()) {
-              Centered {
-                Text(
-                  text =
-                    stringResource(
-                      if (openGroup.key == FAVORITES_KEY) R.string.empty_favorites else R.string.empty_playlist
-                    ),
-                  textAlign = TextAlign.Center,
-                )
-              }
+              Centered { Text(stringResource(emptyMessage(openGroup.key)), textAlign = TextAlign.Center) }
             } else {
               SongList(openGroup.songs, rows)
             }
+          } else if (uiState.library.songs.isEmpty() && uiState.library.hidden.isEmpty()) {
+            Centered { Text(stringResource(R.string.no_songs)) }
           } else {
             LibraryContent(uiState.library, playlists, browsing, rows, actions) { dialog = it }
           }
@@ -302,6 +364,8 @@ internal fun MainScreen(
     LibraryDialogHost(
       dialog = it,
       playlists = playlists,
+      genres = remember(library) { library?.genres?.mapNotNull { group -> group.title }.orEmpty() },
+      sleepTimerEndsAt = sleepTimerEndsAt,
       actions = actions,
       onDialog = { next ->
         dialog = next
@@ -312,12 +376,53 @@ internal fun MainScreen(
   }
 }
 
+private fun emptyMessage(groupKey: String): Int =
+  when (groupKey) {
+    FAVORITES_KEY -> R.string.empty_favorites
+    HIDDEN_KEY -> R.string.empty_hidden
+    DUPLICATES_KEY -> R.string.empty_duplicates
+    else -> R.string.empty_playlist
+  }
+
+@Composable
+private fun MenuItem(label: Int, enabled: Boolean = true, onClick: () -> Unit) {
+  DropdownMenuItem(text = { Text(stringResource(label)) }, enabled = enabled, onClick = onClick)
+}
+
+/** Menú de la barra superior en la biblioteca. */
+@Composable
+private fun LibraryMenu(
+  library: Library,
+  isSleepTimerOn: Boolean,
+  actions: ScreenActions,
+  close: () -> Unit,
+  onDialog: (LibraryDialog) -> Unit,
+) {
+  MenuItem(R.string.shuffle_all, enabled = library.songs.isNotEmpty()) { close(); actions.onShuffleAll(library.songs) }
+  MenuItem(if (isSleepTimerOn) R.string.sleep_timer_on else R.string.sleep_timer) { close(); onDialog(LibraryDialog.SleepTimer) }
+  MenuItem(R.string.equalizer) { close(); actions.onOpenOverlay(Overlay.EQUALIZER) }
+  MenuItem(R.string.rescan) { close(); actions.onRescan() }
+  MenuItem(R.string.find_duplicates) { close(); actions.onGroupClick(DUPLICATES_KEY) }
+  MenuItem(R.string.hidden_files) { close(); actions.onGroupClick(HIDDEN_KEY) }
+}
+
+/** Acciones sobre todas las canciones de un grupo: mezclar, asignar género, ocultar. */
+@Composable
+private fun GroupMenu(group: SongGroup, actions: ScreenActions, close: () -> Unit, onDialog: (LibraryDialog) -> Unit) {
+  if (group.songs.isEmpty()) return
+  MenuItem(R.string.shuffle_group) { close(); actions.onShuffleAll(group.songs) }
+  if (group.key != HIDDEN_KEY) {
+    MenuItem(R.string.assign_genre) { close(); onDialog(LibraryDialog.Genre(group.songs)) }
+    MenuItem(R.string.hide_group) { close(); actions.onHide(group.songs) }
+  }
+}
+
 /** Lo que cada fila de canción necesita saber del contexto en que se muestra. */
 internal class SongRows(
   val currentSongId: Long?,
   val favorites: Set<String>,
-  /** Lista abierta, si las filas pertenecen a una; habilita quitar y reordenar. */
-  val playlistId: Long?,
+  /** Clave del grupo abierto, si las filas pertenecen a uno; cambia las opciones del menú. */
+  val groupKey: String?,
   val actions: ScreenActions,
   val onDialog: (LibraryDialog) -> Unit,
 )
@@ -371,9 +476,10 @@ private fun LibraryContent(
 
     when (browsing.tab) {
       LibraryTab.SONGS -> SongList(library.songs, rows)
-      LibraryTab.ALBUMS -> GroupList(library.albums, actions.onGroupClick)
-      LibraryTab.ARTISTS -> GroupList(library.artists, actions.onGroupClick)
-      LibraryTab.FOLDERS -> GroupList(library.folders, actions.onGroupClick)
+      LibraryTab.ALBUMS -> GroupList(library.albums, actions, onDialog, showArt = true)
+      LibraryTab.ARTISTS -> GroupList(library.artists, actions, onDialog)
+      LibraryTab.GENRES -> GroupList(library.genres, actions, onDialog)
+      LibraryTab.FOLDERS -> GroupList(library.folders, actions, onDialog)
       LibraryTab.PLAYLISTS -> PlaylistsTab(library, playlists, actions.onGroupClick, onDialog)
     }
   }
@@ -385,6 +491,7 @@ private val LibraryTab.labelRes: Int
       LibraryTab.SONGS -> R.string.tab_songs
       LibraryTab.ALBUMS -> R.string.tab_albums
       LibraryTab.ARTISTS -> R.string.tab_artists
+      LibraryTab.GENRES -> R.string.tab_genres
       LibraryTab.FOLDERS -> R.string.tab_folders
       LibraryTab.PLAYLISTS -> R.string.tab_playlists
     }
@@ -396,8 +503,11 @@ private fun groupTitle(group: SongGroup): String =
     ?: stringResource(
       when {
         group.key == FAVORITES_KEY -> R.string.favorites
+        group.key == HIDDEN_KEY -> R.string.hidden_files
+        group.key == DUPLICATES_KEY -> R.string.duplicates
         group.key.startsWith("album:") -> R.string.unknown_album
         group.key.startsWith("artist:") -> R.string.unknown_artist
+        group.key.startsWith("genre:") -> R.string.unknown_genre
         else -> R.string.unknown_folder
       }
     )
@@ -418,6 +528,7 @@ private fun SongRow(song: Song, shownSongs: List<Song>, rows: SongRows) {
   val actions = rows.actions
   ListItem(
     modifier = Modifier.clickable { actions.onSongClick(song, shownSongs) },
+    leadingContent = { Thumbnail(song.id, song.albumId) },
     headlineContent = {
       Text(
         text = song.title,
@@ -441,36 +552,39 @@ private fun SongRow(song: Song, shownSongs: List<Song>, rows: SongRows) {
           )
         }
         Text(formatDuration(song.durationMs))
-        OverflowMenu { close ->
-          DropdownMenuItem(
-            text = {
-              Text(stringResource(if (isFavorite) R.string.remove_favorite else R.string.add_favorite))
-            },
-            onClick = { close(); actions.onToggleFavorite(song) },
-          )
-          DropdownMenuItem(
-            text = { Text(stringResource(R.string.add_to_playlist)) },
-            onClick = { close(); rows.onDialog(LibraryDialog.AddToPlaylist(song)) },
-          )
-          val playlistId = rows.playlistId
-          if (playlistId != null) {
-            DropdownMenuItem(
-              text = { Text(stringResource(R.string.move_up)) },
-              onClick = { close(); actions.onMoveInPlaylist(playlistId, song, -1) },
-            )
-            DropdownMenuItem(
-              text = { Text(stringResource(R.string.move_down)) },
-              onClick = { close(); actions.onMoveInPlaylist(playlistId, song, 1) },
-            )
-            DropdownMenuItem(
-              text = { Text(stringResource(R.string.remove_from_playlist)) },
-              onClick = { close(); actions.onRemoveFromPlaylist(playlistId, song) },
-            )
-          }
-        }
+        OverflowMenu { close -> SongMenu(song, isFavorite, rows, close) }
       }
     },
   )
+}
+
+/** Opciones de una canción; varían según la lista en que se muestra. */
+@Composable
+private fun SongMenu(song: Song, isFavorite: Boolean, rows: SongRows, close: () -> Unit) {
+  val actions = rows.actions
+  val playlistId = rows.groupKey?.let(::playlistIdOf)
+  if (rows.groupKey == HIDDEN_KEY) {
+    MenuItem(R.string.unhide) { close(); actions.onUnhide(song) }
+    MenuItem(R.string.details) { close(); rows.onDialog(LibraryDialog.Details(song)) }
+    return
+  }
+  MenuItem(R.string.play_next) { close(); actions.onPlayNext(song) }
+  MenuItem(if (isFavorite) R.string.remove_favorite else R.string.add_favorite) { close(); actions.onToggleFavorite(song) }
+  MenuItem(R.string.add_to_playlist) { close(); rows.onDialog(LibraryDialog.AddToPlaylist(song)) }
+  if (playlistId != null) {
+    MenuItem(R.string.move_up) { close(); actions.onMoveInPlaylist(playlistId, song, -1) }
+    MenuItem(R.string.move_down) { close(); actions.onMoveInPlaylist(playlistId, song, 1) }
+    MenuItem(R.string.remove_from_playlist) { close(); actions.onRemoveFromPlaylist(playlistId, song) }
+  }
+  MenuItem(R.string.go_to_album) { close(); actions.onGoToAlbum(song) }
+  MenuItem(R.string.go_to_artist) { close(); actions.onGoToArtist(song) }
+  MenuItem(R.string.edit_tags) { close(); rows.onDialog(LibraryDialog.EditTags(song)) }
+  MenuItem(R.string.details) { close(); rows.onDialog(LibraryDialog.Details(song)) }
+  MenuItem(R.string.share) { close(); actions.onShare(song) }
+  MenuItem(R.string.hide) { close(); actions.onHide(listOf(song)) }
+  if (rows.groupKey == DUPLICATES_KEY && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+    MenuItem(R.string.delete_file) { close(); actions.onDeleteFile(song) }
+  }
 }
 
 /** Botón de tres puntos con su menú; [items] recibe la función que lo cierra. */
@@ -488,11 +602,18 @@ internal fun OverflowMenu(items: @Composable (close: () -> Unit) -> Unit) {
 }
 
 @Composable
-private fun GroupRow(title: String, detail: String?, songCount: Int, onClick: () -> Unit, icon: Int? = null) {
+private fun GroupRow(
+  title: String,
+  detail: String?,
+  songCount: Int,
+  onClick: () -> Unit,
+  leading: (@Composable () -> Unit)? = null,
+  menu: (@Composable (close: () -> Unit) -> Unit)? = null,
+) {
   val count = pluralStringResource(R.plurals.song_count, songCount, songCount)
   ListItem(
     modifier = Modifier.clickable(onClick = onClick),
-    leadingContent = icon?.let { { Icon(painterResource(it), contentDescription = null) } },
+    leadingContent = leading,
     headlineContent = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
     supportingContent = {
       Text(
@@ -501,11 +622,17 @@ private fun GroupRow(title: String, detail: String?, songCount: Int, onClick: ()
         overflow = TextOverflow.Ellipsis,
       )
     },
+    trailingContent = menu?.let { { OverflowMenu(it) } },
   )
 }
 
 @Composable
-private fun GroupList(groups: List<SongGroup>, onGroupClick: (String) -> Unit) {
+private fun GroupList(
+  groups: List<SongGroup>,
+  actions: ScreenActions,
+  onDialog: (LibraryDialog) -> Unit,
+  showArt: Boolean = false,
+) {
   LazyColumn(modifier = Modifier.fillMaxSize()) {
     items(groups, key = { it.key }) { group ->
       val detail =
@@ -514,7 +641,15 @@ private fun GroupList(groups: List<SongGroup>, onGroupClick: (String) -> Unit) {
           group.key.startsWith("album:") -> group.subtitle ?: stringResource(R.string.unknown_artist)
           else -> group.subtitle
         }
-      GroupRow(groupTitle(group), detail, group.songs.size, onClick = { onGroupClick(group.key) })
+      val first = group.songs.firstOrNull()
+      GroupRow(
+        title = groupTitle(group),
+        detail = detail,
+        songCount = group.songs.size,
+        onClick = { actions.onGroupClick(group.key) },
+        leading = if (showArt && first != null) ({ Thumbnail(first.id, first.albumId) }) else null,
+        menu = { close -> GroupMenu(group, actions, close, onDialog) },
+      )
     }
   }
 }
@@ -542,7 +677,7 @@ private fun PlaylistsTab(
         detail = null,
         songCount = favorites.songs.size,
         onClick = { onGroupClick(FAVORITES_KEY) },
-        icon = R.drawable.ic_favorite,
+        leading = { Icon(painterResource(R.drawable.ic_favorite), contentDescription = null) },
       )
     }
     items(groups, key = { it.key }) { group ->

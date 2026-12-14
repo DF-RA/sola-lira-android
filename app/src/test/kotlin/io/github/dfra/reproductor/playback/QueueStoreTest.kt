@@ -42,4 +42,19 @@ class QueueStoreTest {
     assertEquals(RepeatMode.ONE, RepeatMode.ALL.next())
     assertEquals(RepeatMode.OFF, RepeatMode.ONE.next())
   }
+
+  @Test
+  fun equalizerSettings_surviveBeingWrittenAndReadBack() {
+    val manual = EqualizerSettings(isEnabled = true, levels = listOf(300, -150, 0, 1500, -1500), preset = null)
+    assertEquals(manual, decodeEqualizerSettings(manual.encode()))
+    val preset = EqualizerSettings(isEnabled = false, levels = listOf(0, 0), preset = 3)
+    assertEquals(preset, decodeEqualizerSettings(preset.encode()))
+  }
+
+  @Test
+  fun brokenEqualizerSettings_giveNothing() {
+    assertNull(decodeEqualizerSettings(null))
+    assertNull(decodeEqualizerSettings("1;-"))
+    assertNull(decodeEqualizerSettings("1;-;300,abc"))
+  }
 }

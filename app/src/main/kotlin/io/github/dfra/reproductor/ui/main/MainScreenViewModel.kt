@@ -3,13 +3,20 @@ package io.github.dfra.reproductor.ui.main
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.dfra.reproductor.data.Library
+import io.github.dfra.reproductor.data.MetaField
+import io.github.dfra.reproductor.data.MetadataData
+import io.github.dfra.reproductor.data.MetadataRepository
 import io.github.dfra.reproductor.data.PlaylistData
 import io.github.dfra.reproductor.data.PlaylistRepository
 import io.github.dfra.reproductor.data.Song
 import io.github.dfra.reproductor.data.SongRepository
+import io.github.dfra.reproductor.data.applyMetadata
+import io.github.dfra.reproductor.data.overrideFor
 import io.github.dfra.reproductor.data.playlistKey
+import io.github.dfra.reproductor.playback.EqualizerState
 import io.github.dfra.reproductor.playback.PlaybackController
 import io.github.dfra.reproductor.playback.PlaybackState
+import io.github.dfra.reproductor.playback.QueueEntry
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -20,24 +27,35 @@ enum class LibraryTab {
   SONGS,
   ALBUMS,
   ARTISTS,
+  GENRES,
   FOLDERS,
   PLAYLISTS,
 }
 
-/** Por dónde anda el usuario dentro de la biblioteca. */
+/** Pantallas completas que se abren por encima de la biblioteca. */
+enum class Overlay {
+  NOW_PLAYING,
+  QUEUE,
+  EQUALIZER,
+}
+
+/** Por dónde anda el usuario dentro de la app. */
 data class Browsing(
   val tab: LibraryTab = LibraryTab.SONGS,
   val query: String = "",
-  /** Clave del álbum, artista, carpeta o lista abierto; null en las pestañas. */
+  /** Clave del álbum, artista, género, carpeta o lista abierto; null en las pestañas. */
   val openKey: String? = null,
-  /** La pantalla completa de la canción que suena, por encima de todo lo demás. */
-  val isNowPlayingOpen: Boolean = false,
+  val overlay: Overlay? = null,
 )
+
+/** Lo que el usuario escribió en el editor de etiquetas. */
+data class TagEdit(val title: String, val artist: String, val album: String, val genre: String)
 
 class MainScreenViewModel(
   private val songRepository: SongRepository,
   private val playback: PlaybackController,
   private val playlistRepository: PlaylistRepository,
+  private val metadataRepository: MetadataRepository,
 ) : ViewModel() {
   private val _uiState = MutableStateFlow<MainScreenUiState>(MainScreenUiState.NeedsPermission)
   val uiState: StateFlow<MainScreenUiState> = _uiState.asStateFlow()
@@ -49,15 +67,26 @@ class MainScreenViewModel(
   val playlists: StateFlow<PlaylistData> = _playlists.asStateFlow()
 
   val playbackState: StateFlow<PlaybackState> = playback.state
+  val equalizer: StateFlow<EqualizerState?> = playback.equalizer
+  val sleepTimerEndsAt: StateFlow<Long?> = playback.sleepTimerEndsAt
 
-  /** Se llama cuando el permiso de audio ya está concedido. */
+  /** Las canciones tal como las entrega el teléfono, antes de aplicar lo editado en la app. */
+  private var fileSongs: List<Song> = emptyList()
+  private var metadata = MetadataData()
+
+  private val library: Library?
+    get() = (_uiState.value as? MainScreenUiState.Success)?.library
+
+  /** Lee la música del teléfono. Se llama con el permiso ya concedido, y también para volver a escanear. */
   fun loadSongs() {
     _uiState.value = MainScreenUiState.Loading
     viewModelScope.launch {
       _uiState.value =
         try {
           _playlists.value = playlistRepository.load()
-          MainScreenUiState.Success(Library.from(songRepository.loadSongs()))
+          metadata = metadataRepository.loadMetadata()
+          fileSongs = songRepository.loadSongs()
+          MainScreenUiState.Success(buildLibrary())
         } catch (e: CancellationException) {
           throw e
         } catch (e: Exception) {
@@ -65,6 +94,13 @@ class MainScreenViewModel(
         }
     }
   }
+
+  private fun buildLibrary(): Library {
+    val applied = applyMetadata(fileSongs, metadata)
+    return Library.from(applied.visible, applied.hidden)
+  }
+
+  // --- Navegación ---
 
   fun onTabSelected(tab: LibraryTab) {
     _browsing.value = _browsing.value.copy(tab = tab)
@@ -75,29 +111,49 @@ class MainScreenViewModel(
   }
 
   fun onGroupClick(key: String) {
-    _browsing.value = _browsing.value.copy(openKey = key)
+    _browsing.value = _browsing.value.copy(openKey = key, overlay = null)
   }
 
-  fun onOpenNowPlaying() {
-    _browsing.value = _browsing.value.copy(isNowPlayingOpen = true)
+  fun onOpenOverlay(overlay: Overlay) {
+    _browsing.value = _browsing.value.copy(overlay = overlay)
   }
 
-  /** Vuelve un paso: cierra la pantalla de reproducción, luego el grupo abierto, luego la búsqueda. */
+  fun onOpenNowPlaying() = onOpenOverlay(Overlay.NOW_PLAYING)
+
+  /** Vuelve un paso: cierra la pantalla superpuesta, luego el grupo abierto, luego la búsqueda. */
   fun onBack() {
     val current = _browsing.value
     _browsing.value =
       when {
-        current.isNowPlayingOpen -> current.copy(isNowPlayingOpen = false)
+        current.overlay == Overlay.QUEUE -> current.copy(overlay = Overlay.NOW_PLAYING)
+        current.overlay != null -> current.copy(overlay = null)
         current.openKey != null -> current.copy(openKey = null)
         else -> current.copy(query = "")
       }
   }
+
+  fun onGoToAlbum(song: Song) {
+    library?.albums?.firstOrNull { group -> group.songs.any { it.id == song.id } }?.let { onGroupClick(it.key) }
+  }
+
+  fun onGoToArtist(song: Song) {
+    library?.artists?.firstOrNull { group -> group.songs.any { it.id == song.id } }?.let { onGroupClick(it.key) }
+  }
+
+  // --- Reproducción ---
 
   /** Toca la canción elegida y deja como cola la lista en la que estaba. */
   fun onSongClick(song: Song, shownSongs: List<Song>) {
     val index = shownSongs.indexOfFirst { it.id == song.id }
     if (index >= 0) playback.playSongs(shownSongs, index)
   }
+
+  /** Pone a sonar [songs] en orden aleatorio, empezando por una cualquiera. */
+  fun onShuffleAll(songs: List<Song>) {
+    if (songs.isNotEmpty()) playback.playSongs(songs, songs.indices.random(), shuffle = true)
+  }
+
+  fun onPlayNext(song: Song) = playback.playNext(song)
 
   fun onPlayPauseClick() = playback.togglePlayPause()
 
@@ -113,15 +169,35 @@ class MainScreenViewModel(
 
   fun currentPositionMs(): Long = playback.currentPositionMs()
 
+  fun queueSnapshot(): List<QueueEntry> = playback.queueSnapshot()
+
+  fun onPlayQueueItem(index: Int) = playback.playQueueItem(index)
+
+  fun onRemoveFromQueue(index: Int) = playback.removeFromQueue(index)
+
+  fun onMoveInQueue(from: Int, to: Int) = playback.moveInQueue(from, to)
+
+  fun onEqualizerEnabled(isEnabled: Boolean) = playback.setEqualizerEnabled(isEnabled)
+
+  fun onBandLevel(band: Int, level: Int) = playback.setBandLevel(band, level)
+
+  fun onEqualizerPreset(index: Int) = playback.useEqualizerPreset(index)
+
+  fun onStartSleepTimer(minutes: Int) = playback.startSleepTimer(minutes)
+
+  fun onCancelSleepTimer() = playback.cancelSleepTimer()
+
   /** La canción que suena, buscada en la biblioteca; null si aún no cargó o ya no está. */
   fun currentSong(): Song? {
     val id = playbackState.value.currentSongId ?: return null
-    return (_uiState.value as? MainScreenUiState.Success)?.library?.songs?.firstOrNull { it.id == id }
+    return library?.songs?.firstOrNull { it.id == id }
   }
 
   fun onToggleFavoriteOfCurrent() {
     currentSong()?.let(::onToggleFavorite)
   }
+
+  // --- Favoritas y listas ---
 
   fun onToggleFavorite(song: Song) = change {
     setFavorite(song.path, isFavorite = song.path !in _playlists.value.favorites)
@@ -163,6 +239,40 @@ class MainScreenViewModel(
     viewModelScope.launch {
       playlistRepository.block()
       _playlists.value = playlistRepository.load()
+    }
+  }
+
+  // --- Datos guardados por canción: género, etiquetas, ocultas ---
+
+  /** Asigna [genre] a todas las [songs]; vacío quita lo asignado y vuelve al género del archivo. */
+  fun onSetGenre(songs: List<Song>, genre: String) = changeMetadata {
+    setField(songs.map { it.path }, MetaField.GENRE, genre.trim().ifEmpty { null })
+  }
+
+  /** Guarda lo escrito en el editor; un campo vacío o igual al del archivo no guarda nada. */
+  fun onEditTags(song: Song, edit: TagEdit) {
+    val fromFile = fileSongs.firstOrNull { it.path == song.path } ?: return
+    val paths = listOf(song.path)
+    changeMetadata {
+      setField(paths, MetaField.TITLE, overrideFor(edit.title, fromFile.title))
+      setField(paths, MetaField.ARTIST, overrideFor(edit.artist, fromFile.artist))
+      setField(paths, MetaField.ALBUM, overrideFor(edit.album, fromFile.album))
+      setField(paths, MetaField.GENRE, overrideFor(edit.genre, fromFile.genre))
+    }
+  }
+
+  fun onHide(songs: List<Song>) = changeMetadata { setField(songs.map { it.path }, MetaField.HIDDEN, "1") }
+
+  fun onUnhide(song: Song) = changeMetadata { setField(listOf(song.path), MetaField.HIDDEN, null) }
+
+  /** Aplica un cambio en los datos guardados y reclasifica la biblioteca sin releer el teléfono. */
+  private fun changeMetadata(block: suspend MetadataRepository.() -> Unit) {
+    viewModelScope.launch {
+      metadataRepository.block()
+      metadata = metadataRepository.loadMetadata()
+      if (_uiState.value is MainScreenUiState.Success) {
+        _uiState.value = MainScreenUiState.Success(buildLibrary())
+      }
     }
   }
 
