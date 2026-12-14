@@ -34,12 +34,21 @@ enum class NavLabels {
   NONE,
 }
 
+/** Cuándo se despliega el menú de vistas del apartado de música. */
+enum class MusicMenu {
+  /** Siempre que se toca el apartado: el menú enseña por sí solo que existe. */
+  ON_TAP,
+  /** Solo al tocarlo estando ya dentro: volver desde otro apartado cuesta un toque. */
+  ON_SECOND_TAP,
+}
+
 /** Cómo quiere el usuario ver la biblioteca. */
 data class ViewOptions(
   val nav: NavStyle = NavStyle.BOTTOM_BAR,
   val density: ListDensity = ListDensity.COMFORTABLE,
   val albums: AlbumView = AlbumView.GRID,
   val navLabels: NavLabels = NavLabels.ALWAYS,
+  val musicMenu: MusicMenu = MusicMenu.ON_TAP,
 )
 
 /** Las opciones de vista elegidas, guardadas entre sesiones. */
@@ -61,6 +70,7 @@ object ViewSettings {
         density = read(prefs.getString("vista_densidad", null), defaults.density),
         albums = read(prefs.getString("vista_albumes", null), defaults.albums),
         navLabels = read(prefs.getString("vista_nombres", null), defaults.navLabels),
+        musicMenu = read(prefs.getString("vista_menu_musica", null), defaults.musicMenu),
       )
   }
 
@@ -72,6 +82,7 @@ object ViewSettings {
       .putString("vista_densidad", options.density.name)
       .putString("vista_albumes", options.albums.name)
       .putString("vista_nombres", options.navLabels.name)
+      .putString("vista_menu_musica", options.musicMenu.name)
       .apply()
   }
 }

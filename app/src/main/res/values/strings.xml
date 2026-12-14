@@ -103,6 +103,11 @@
         <item quantity="other">%d segundos</item>
     </plurals>
     <string name="nav_explore">Explorar</string>
+    <string name="view_music_menu">Menú de canciones, álbumes, artistas y géneros</string>
+    <string name="view_music_menu_tap">Sale siempre al tocar</string>
+    <string name="view_music_menu_tap_note">Cada toque en el apartado despliega la lista</string>
+    <string name="view_music_menu_second">Sale al segundo toque</string>
+    <string name="view_music_menu_second_note">El primer toque entra directo; el segundo despliega la lista</string>
     <string name="view_labels">Nombres en la barra inferior</string>
     <string name="view_labels_selected">Solo el apartado activo</string>
     <string name="view_labels_selected_note">Iconos, y el nombre donde estás</string>

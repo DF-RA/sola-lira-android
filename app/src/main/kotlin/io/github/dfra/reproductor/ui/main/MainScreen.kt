@@ -368,7 +368,7 @@ internal fun MainScreen(
         if (playbackState.currentSongId != null) {
           MiniPlayer(playbackState, actions, applyNavigationPadding = !showNavigation)
         }
-        if (showNavigation) LibraryNavigationBar(browsing, view.navLabels, actions)
+        if (showNavigation) LibraryNavigationBar(browsing, view.navLabels, view.musicMenu, actions)
       }
     },
   ) { innerPadding ->
@@ -592,7 +592,7 @@ private val LibraryTab.iconRes: Int
  * de verla; tocarlo estando ya en él abre hacia arriba el menú para cambiar de una a otra.
  */
 @Composable
-private fun LibraryNavigationBar(browsing: Browsing, labels: NavLabels, actions: ScreenActions) {
+private fun LibraryNavigationBar(browsing: Browsing, labels: NavLabels, musicMenu: MusicMenu, actions: ScreenActions) {
   var isMusicMenuOpen by remember { mutableStateOf(false) }
   val isInMusic = browsing.tab in MUSIC_TABS
   NavigationBar {
@@ -605,7 +605,8 @@ private fun LibraryNavigationBar(browsing: Browsing, labels: NavLabels, actions:
       label = browsing.musicTab.labelRes,
       isSelected = isInMusic,
       labels = labels,
-      onClickLabel = if (isInMusic) R.string.change_music_view else null,
+      onClickLabel = R.string.change_music_view,
+      hasMenu = true,
       menu = {
         DropdownMenu(expanded = isMusicMenuOpen, onDismissRequest = { isMusicMenuOpen = false }) {
           // De abajo arriba, de la unidad más pequeña a la que más agrupa: canción, álbum, artista, género.
@@ -625,7 +626,9 @@ private fun LibraryNavigationBar(browsing: Browsing, labels: NavLabels, actions:
         }
       },
     ) {
-      if (isInMusic) isMusicMenuOpen = true else actions.onTabSelected(browsing.musicTab)
+      // Entra a la música (a la última vista usada) y, según la opción elegida, despliega el menú de vistas.
+      if (!isInMusic) actions.onTabSelected(browsing.musicTab)
+      if (isInMusic || musicMenu == MusicMenu.ON_TAP) isMusicMenuOpen = true
     }
     NavItem(LibraryTab.PLAYLISTS, R.string.tab_playlists, browsing.tab == LibraryTab.PLAYLISTS, labels) {
       actions.onTabSelected(LibraryTab.PLAYLISTS)
@@ -644,6 +647,8 @@ private fun RowScope.NavItem(
   isSelected: Boolean,
   labels: NavLabels,
   onClickLabel: Int? = null,
+  /** Dibuja una flecha junto al icono: avisa de que este apartado despliega opciones. */
+  hasMenu: Boolean = false,
   menu: (@Composable () -> Unit)? = null,
   onClick: () -> Unit,
 ) {
@@ -655,7 +660,12 @@ private fun RowScope.NavItem(
     modifier = if (clickLabel != null) Modifier.semantics { onClick(label = clickLabel, action = null) } else Modifier,
     icon = {
       Box {
-        Icon(painterResource(tab.iconRes), contentDescription = if (labels == NavLabels.NONE) name else null)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+          Icon(painterResource(tab.iconRes), contentDescription = if (labels == NavLabels.NONE) name else null)
+          if (hasMenu) {
+            Icon(painterResource(R.drawable.ic_expand_less), contentDescription = null, modifier = Modifier.size(18.dp))
+          }
+        }
         // El menú se ancla al icono; como está abajo, se despliega hacia arriba.
         menu?.invoke()
       }
