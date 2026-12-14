@@ -9,6 +9,7 @@ import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaSession
@@ -24,9 +25,27 @@ import io.github.dfra.reproductor.MainActivity
 @OptIn(UnstableApi::class)
 class PlaybackService : MediaSessionService() {
   private var mediaSession: MediaSession? = null
+  private lateinit var queueStore: QueueStore
+
+  /** Guarda la cola cuando cambia su contenido, la pista, los modos o se pausa. */
+  private val queueSaver =
+    object : Player.Listener {
+      override fun onEvents(player: Player, events: Player.Events) {
+        val isWorthSaving =
+          events.containsAny(
+            Player.EVENT_TIMELINE_CHANGED,
+            Player.EVENT_MEDIA_ITEM_TRANSITION,
+            Player.EVENT_SHUFFLE_MODE_ENABLED_CHANGED,
+            Player.EVENT_REPEAT_MODE_CHANGED,
+            Player.EVENT_IS_PLAYING_CHANGED,
+          )
+        if (isWorthSaving) saveQueue()
+      }
+    }
 
   override fun onCreate() {
     super.onCreate()
+    queueStore = QueueStore(this)
     val player =
       ExoPlayer.Builder(this)
         .setAudioAttributes(
@@ -40,6 +59,9 @@ class PlaybackService : MediaSessionService() {
         .setHandleAudioBecomingNoisy(true)
         .setWakeMode(C.WAKE_MODE_LOCAL)
         .build()
+
+    restoreQueue(player)
+    player.addListener(queueSaver)
 
     val openApp =
       PendingIntent.getActivity(
@@ -56,17 +78,35 @@ class PlaybackService : MediaSessionService() {
         .build()
   }
 
+  /** Deja la última cola lista y en pausa, en la pista y el punto donde quedó. */
+  private fun restoreQueue(player: Player) {
+    val saved = queueStore.load() ?: return
+    player.setMediaItems(saved.entries.map { it.toMediaItem() }, saved.index, saved.positionMs)
+    player.shuffleModeEnabled = saved.isShuffleOn
+    player.repeatMode = saved.repeatMode.toPlayerRepeatMode()
+    player.prepare()
+  }
+
+  private fun saveQueue() {
+    val player = mediaSession?.player ?: return
+    // Una cola vacía no pisa la guardada: así sobrevive a un arranque en que nada sonó.
+    player.snapshotQueue()?.let(queueStore::save)
+  }
+
   override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? =
     mediaSession
 
   /** Deslizar la app para cerrarla pausa la música y detiene el servicio: cerrar es cerrar. */
   override fun onTaskRemoved(rootIntent: Intent?) {
     mediaSession?.player?.pause()
+    saveQueue()
     stopSelf()
   }
 
   override fun onDestroy() {
+    saveQueue()
     mediaSession?.run {
+      player.removeListener(queueSaver)
       player.release()
       release()
     }

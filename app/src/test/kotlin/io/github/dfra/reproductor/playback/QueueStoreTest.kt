@@ -1,0 +1,45 @@
+package io.github.dfra.reproductor.playback
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class QueueStoreTest {
+  private val queue =
+    SavedQueue(
+      entries =
+        listOf(
+          QueueEntry(1, "Recórcholis \"entre comillas\"", "Claudio Rubio", "Recórcholis", 10),
+          QueueEntry(2, "Sin etiquetas", null, null, 0),
+        ),
+      index = 1,
+      positionMs = 73_500,
+      isShuffleOn = true,
+      repeatMode = RepeatMode.ONE,
+    )
+
+  @Test
+  fun savedQueue_survivesBeingWrittenAndReadBack() {
+    assertEquals(queue, savedQueueFromJson(queue.toJson()))
+  }
+
+  @Test
+  fun brokenOrEmptyText_givesNoQueue() {
+    assertNull(savedQueueFromJson("esto no es json"))
+    assertNull(savedQueueFromJson("{\"entries\":[]}"))
+  }
+
+  @Test
+  fun outOfRangeValues_areBroughtBackIntoRange() {
+    val read = savedQueueFromJson(queue.copy(index = 99, positionMs = -5).toJson())
+    assertEquals(1, read?.index)
+    assertEquals(0L, read?.positionMs)
+  }
+
+  @Test
+  fun repeatMode_cyclesOffAllOne() {
+    assertEquals(RepeatMode.ALL, RepeatMode.OFF.next())
+    assertEquals(RepeatMode.ONE, RepeatMode.ALL.next())
+    assertEquals(RepeatMode.OFF, RepeatMode.ONE.next())
+  }
+}

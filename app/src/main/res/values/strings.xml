@@ -44,6 +44,13 @@
     <string name="load_error">No se pudo leer la música: %s</string>
     <string name="permission_rationale">Para mostrar tu música, la app necesita permiso para leer los archivos de audio del teléfono.</string>
     <string name="permission_denied">Sin el permiso de audio no se puede mostrar la música. Si el aviso ya no aparece, actívalo en Ajustes &gt; Aplicaciones &gt; Reproductor &gt; Permisos.</string>
+    <string name="now_playing">Reproduciendo</string>
+    <string name="close">Cerrar</string>
+    <string name="shuffle_on">Aleatorio activado</string>
+    <string name="shuffle_off">Aleatorio desactivado</string>
+    <string name="repeat_off">Repetir desactivado</string>
+    <string name="repeat_all">Repetir toda la cola</string>
+    <string name="repeat_one">Repetir esta canción</string>
     <string name="play">Reproducir</string>
     <string name="pause">Pausar</string>
     <string name="next">Siguiente</string>

@@ -44,6 +44,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -99,6 +100,13 @@ internal class ScreenActions(
   val onAddToPlaylist: (Long, Song) -> Unit = { _, _ -> },
   val onRemoveFromPlaylist: (Long, Song) -> Unit = { _, _ -> },
   val onMoveInPlaylist: (Long, Song, Int) -> Unit = { _, _, _ -> },
+  val onOpenNowPlaying: () -> Unit = {},
+  val onSeek: (Long) -> Unit = {},
+  val onToggleShuffle: () -> Unit = {},
+  val onCycleRepeat: () -> Unit = {},
+  val onToggleFavoriteOfCurrent: () -> Unit = {},
+  /** Posición dentro de la pista actual, leída en el momento. */
+  val positionMs: () -> Long = { 0 },
 )
 
 @Suppress("UNUSED_PARAMETER")
@@ -135,7 +143,7 @@ fun MainScreen(
     if (granted && uiState is MainScreenUiState.NeedsPermission) viewModel.loadSongs()
   }
 
-  BackHandler(enabled = browsing.openKey != null || browsing.query.isNotEmpty()) {
+  BackHandler(enabled = browsing.isNowPlayingOpen || browsing.openKey != null || browsing.query.isNotEmpty()) {
     viewModel.onBack()
   }
 
@@ -156,6 +164,12 @@ fun MainScreen(
       onAddToPlaylist = viewModel::onAddToPlaylist,
       onRemoveFromPlaylist = viewModel::onRemoveFromPlaylist,
       onMoveInPlaylist = viewModel::onMoveInPlaylist,
+      onOpenNowPlaying = viewModel::onOpenNowPlaying,
+      onSeek = viewModel::onSeek,
+      onToggleShuffle = viewModel::onToggleShuffle,
+      onCycleRepeat = viewModel::onCycleRepeat,
+      onToggleFavoriteOfCurrent = viewModel::onToggleFavoriteOfCurrent,
+      positionMs = viewModel::currentPositionMs,
     )
   }
 
@@ -193,6 +207,16 @@ internal fun MainScreen(
     openGroup?.let { group -> playlists.playlists.firstOrNull { it.id == playlistIdOf(group.key) } }
   var dialog by remember { mutableStateOf<LibraryDialog?>(null) }
   val favorites = remember(playlists.favorites) { playlists.favorites.toSet() }
+  val focusManager = LocalFocusManager.current
+
+  if (browsing.isNowPlayingOpen && playbackState.currentSongId != null) {
+    val currentPath =
+      remember(library, playbackState.currentSongId) {
+        library?.songs?.firstOrNull { it.id == playbackState.currentSongId }?.path
+      }
+    NowPlayingScreen(playbackState, isFavorite = currentPath in favorites, actions = actions, modifier = modifier)
+    return
+  }
 
   Scaffold(
     modifier = modifier,
@@ -274,7 +298,18 @@ internal fun MainScreen(
     }
   }
 
-  dialog?.let { LibraryDialogHost(it, playlists, actions, onDialog = { next -> dialog = next }) }
+  dialog?.let {
+    LibraryDialogHost(
+      dialog = it,
+      playlists = playlists,
+      actions = actions,
+      onDialog = { next ->
+        dialog = next
+        // Al cerrarse un diálogo el foco caía en el buscador y abría el teclado.
+        if (next == null) focusManager.clearFocus()
+      },
+    )
+  }
 }
 
 /** Lo que cada fila de canción necesita saber del contexto en que se muestra. */
@@ -525,7 +560,9 @@ private fun MiniPlayer(state: PlaybackState, actions: ScreenActions) {
         Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 16.dp, end = 4.dp),
       verticalAlignment = Alignment.CenterVertically,
     ) {
-      Column(modifier = Modifier.weight(1f).padding(vertical = 10.dp)) {
+      Column(
+        modifier = Modifier.weight(1f).clickable(onClick = actions.onOpenNowPlaying).padding(vertical = 10.dp)
+      ) {
         Text(
           text = state.title,
           maxLines = 1,

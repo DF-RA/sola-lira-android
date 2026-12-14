@@ -30,6 +30,8 @@ data class Browsing(
   val query: String = "",
   /** Clave del álbum, artista, carpeta o lista abierto; null en las pestañas. */
   val openKey: String? = null,
+  /** La pantalla completa de la canción que suena, por encima de todo lo demás. */
+  val isNowPlayingOpen: Boolean = false,
 )
 
 class MainScreenViewModel(
@@ -76,11 +78,19 @@ class MainScreenViewModel(
     _browsing.value = _browsing.value.copy(openKey = key)
   }
 
-  /** Vuelve un paso: cierra el grupo abierto o, si no hay, borra la búsqueda. */
+  fun onOpenNowPlaying() {
+    _browsing.value = _browsing.value.copy(isNowPlayingOpen = true)
+  }
+
+  /** Vuelve un paso: cierra la pantalla de reproducción, luego el grupo abierto, luego la búsqueda. */
   fun onBack() {
     val current = _browsing.value
     _browsing.value =
-      if (current.openKey != null) current.copy(openKey = null) else current.copy(query = "")
+      when {
+        current.isNowPlayingOpen -> current.copy(isNowPlayingOpen = false)
+        current.openKey != null -> current.copy(openKey = null)
+        else -> current.copy(query = "")
+      }
   }
 
   /** Toca la canción elegida y deja como cola la lista en la que estaba. */
@@ -94,6 +104,24 @@ class MainScreenViewModel(
   fun onNextClick() = playback.next()
 
   fun onPreviousClick() = playback.previous()
+
+  fun onSeek(positionMs: Long) = playback.seekTo(positionMs)
+
+  fun onToggleShuffle() = playback.toggleShuffle()
+
+  fun onCycleRepeat() = playback.cycleRepeat()
+
+  fun currentPositionMs(): Long = playback.currentPositionMs()
+
+  /** La canción que suena, buscada en la biblioteca; null si aún no cargó o ya no está. */
+  fun currentSong(): Song? {
+    val id = playbackState.value.currentSongId ?: return null
+    return (_uiState.value as? MainScreenUiState.Success)?.library?.songs?.firstOrNull { it.id == id }
+  }
+
+  fun onToggleFavoriteOfCurrent() {
+    currentSong()?.let(::onToggleFavorite)
+  }
 
   fun onToggleFavorite(song: Song) = change {
     setFavorite(song.path, isFavorite = song.path !in _playlists.value.favorites)

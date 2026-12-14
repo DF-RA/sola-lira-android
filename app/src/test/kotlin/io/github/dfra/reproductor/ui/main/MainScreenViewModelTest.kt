@@ -95,6 +95,18 @@ class MainScreenViewModelTest {
   }
 
   @Test
+  fun onBack_closesNowPlayingBeforeAnythingElse() {
+    val viewModel = viewModel()
+    viewModel.onGroupClick("album:10")
+    viewModel.onOpenNowPlaying()
+
+    viewModel.onBack()
+
+    assertEquals(false, viewModel.browsing.value.isNowPlayingOpen)
+    assertEquals("album:10", viewModel.browsing.value.openKey)
+  }
+
+  @Test
   fun onToggleFavorite_addsThenRemoves() = runTest {
     val viewModel = viewModel()
     viewModel.onToggleFavorite(SAMPLE[0])
@@ -208,6 +220,14 @@ private class FakePlayback : PlaybackController {
   override fun next() {}
 
   override fun previous() {}
+
+  override fun seekTo(positionMs: Long) {}
+
+  override fun toggleShuffle() {}
+
+  override fun cycleRepeat() {}
+
+  override fun currentPositionMs(): Long = 0
 
   override fun release() {}
 }

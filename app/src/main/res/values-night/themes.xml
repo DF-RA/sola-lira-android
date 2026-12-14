@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <!-- Ventana oscura desde el arranque, para que no parpadee en blanco con el tema oscuro. -->
+    <style name="Theme.Reproductor" parent="android:Theme.Material.NoActionBar" />
+</resources>
