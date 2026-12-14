@@ -21,7 +21,8 @@ android {
     minSdk = 26
     targetSdk = 36
     versionCode = 1
-    versionName = "1.0"
+    // Formato x.y.z: z para arreglos y cambios muy pequeños, y para funciones nuevas, x para cambios que rompen.
+    versionName = "1.0.0"
   }
 
   signingConfigs {
