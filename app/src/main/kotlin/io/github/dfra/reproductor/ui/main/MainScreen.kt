@@ -999,7 +999,8 @@ private fun GroupList(
 private fun GroupGrid(groups: List<SongGroup>, actions: ScreenActions, onDialog: (LibraryDialog) -> Unit) {
   val openLabel = stringResource(R.string.open)
   LazyVerticalGrid(
-    columns = GridCells.Adaptive(minSize = 150.dp),
+    // 136 dp: en una pantalla de 320 dp de ancho entran dos columnas en vez de una carátula gigante.
+    columns = GridCells.Adaptive(minSize = 136.dp),
     modifier = Modifier.fillMaxSize(),
     contentPadding = PaddingValues(12.dp),
     horizontalArrangement = Arrangement.spacedBy(12.dp),

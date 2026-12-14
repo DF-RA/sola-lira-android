@@ -7,6 +7,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -110,8 +111,10 @@ internal fun NowPlayingScreen(
         }
       }
 
-      Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-        Artwork(artwork, seed, modifier = Modifier.fillMaxWidth().aspectRatio(1f, matchHeightConstraintsFirst = false))
+      // La carátula es un cuadrado que cabe en el espacio libre: en pantallas bajas se achica en vez
+      // de tapar el encabezado y el título.
+      BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+        Artwork(artwork, seed, modifier = Modifier.size(minOf(maxWidth, maxHeight)))
       }
 
       Text(
