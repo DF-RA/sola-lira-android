@@ -102,8 +102,9 @@ class MainScreenViewModel(
 
   // --- Navegación ---
 
+  /** Cambia de apartado; si había un grupo abierto o una búsqueda, se cierran. */
   fun onTabSelected(tab: LibraryTab) {
-    _browsing.value = _browsing.value.copy(tab = tab)
+    _browsing.value = _browsing.value.copy(tab = tab, openKey = null, query = "")
   }
 
   fun onQueryChange(query: String) {

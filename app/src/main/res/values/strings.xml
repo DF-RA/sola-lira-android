@@ -102,6 +102,24 @@
         <item quantity="one">%d segundo</item>
         <item quantity="other">%d segundos</item>
     </plurals>
+    <string name="nav_more">Más</string>
+    <string name="view_options">Vista…</string>
+    <string name="view_title">Vista</string>
+    <string name="view_nav">Navegación</string>
+    <string name="view_nav_bottom">Barra inferior</string>
+    <string name="view_nav_bottom_note">Los apartados quedan abajo, al alcance del pulgar</string>
+    <string name="view_nav_tabs">Pestañas arriba</string>
+    <string name="view_nav_tabs_note">Todos los apartados a la vista, en la parte superior</string>
+    <string name="view_density">Lista de canciones</string>
+    <string name="view_comfortable">Cómoda</string>
+    <string name="view_comfortable_note">Dos líneas con carátula</string>
+    <string name="view_compact">Compacta</string>
+    <string name="view_compact_note">Una línea sin carátula; caben más canciones</string>
+    <string name="view_albums">Álbumes</string>
+    <string name="view_grid">Cuadrícula</string>
+    <string name="view_grid_note">Mosaico de carátulas</string>
+    <string name="view_list">Lista</string>
+    <string name="view_list_note">Una fila por álbum</string>
     <string name="theme">Tema de color</string>
     <string name="theme_note">El modo claro u oscuro y el nivel de contraste siguen los ajustes del teléfono.</string>
     <string name="theme_violet">Violeta</string>

@@ -38,7 +38,7 @@ import kotlinx.coroutines.withContext
  * que hace más tiempo no se usan. También recuerda los álbumes sin carátula para no volver a pedirla.
  */
 internal object ArtCache {
-  private const val MAX_BYTES = 6 * 1024 * 1024
+  private const val MAX_BYTES = 12 * 1024 * 1024
 
   private val bitmaps =
     object : LruCache<Long, Bitmap>(MAX_BYTES) {
@@ -95,25 +95,31 @@ internal fun ArtPlaceholder(seed: String, modifier: Modifier = Modifier, corner:
 }
 
 /**
- * Carátula pequeña de una canción o álbum. Sin carátula (o en un teléfono anterior a Android 10)
- * muestra un degradado propio de [seed]. Es decorativa: el lector de pantalla la ignora.
+ * Carátula de una canción o álbum, leída a [sizePx] y guardada en la caché con [cacheKey]. Sin
+ * carátula (o en un teléfono anterior a Android 10) muestra un degradado propio de [seed]. Es
+ * decorativa: el lector de pantalla la ignora.
  */
 @Composable
-internal fun Thumbnail(songId: Long, albumId: Long, seed: String, modifier: Modifier = Modifier) {
+internal fun Art(
+  songId: Long,
+  cacheKey: Long,
+  seed: String,
+  sizePx: Int,
+  modifier: Modifier = Modifier,
+  corner: Dp = 6.dp,
+  iconSize: Dp = 24.dp,
+) {
   val context = LocalContext.current
   val bitmap by
-    produceState(initialValue = ArtCache.get(albumId), songId, albumId) {
-      val cached = ArtCache.get(albumId)
+    produceState(initialValue = ArtCache.get(cacheKey), songId, cacheKey) {
+      val cached = ArtCache.get(cacheKey)
       value = cached
-      if (cached == null && !ArtCache.hasNoArt(albumId) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+      if (cached == null && !ArtCache.hasNoArt(cacheKey) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
         val loaded =
           withContext(artDispatcher) {
-            runCatching {
-                context.contentResolver.loadThumbnail(songUri(songId), Size(THUMBNAIL_PX, THUMBNAIL_PX), null)
-              }
-              .getOrNull()
+            runCatching { context.contentResolver.loadThumbnail(songUri(songId), Size(sizePx, sizePx), null) }.getOrNull()
           }
-        if (loaded != null) ArtCache.put(albumId, loaded) else ArtCache.markNoArt(albumId)
+        if (loaded != null) ArtCache.put(cacheKey, loaded) else ArtCache.markNoArt(cacheKey)
         value = loaded
       }
     }
@@ -122,14 +128,30 @@ internal fun Thumbnail(songId: Long, albumId: Long, seed: String, modifier: Modi
     Image(
       bitmap = current.asImageBitmap(),
       contentDescription = null,
-      modifier = modifier.size(48.dp).clip(RoundedCornerShape(6.dp)),
+      modifier = modifier.clip(RoundedCornerShape(corner)),
       contentScale = ContentScale.Crop,
     )
   } else {
-    ArtPlaceholder(seed, modifier.size(48.dp))
+    ArtPlaceholder(seed, modifier, corner = corner, iconSize = iconSize)
   }
 }
 
+/** Carátula pequeña para las filas de una lista. */
+@Composable
+internal fun Thumbnail(songId: Long, albumId: Long, seed: String, modifier: Modifier = Modifier) {
+  Art(songId, cacheKey = albumId, seed = seed, sizePx = THUMBNAIL_PX, modifier = modifier.size(48.dp))
+}
+
+private const val COVER_PX = 320
+
+/** Clave de caché aparte para las carátulas medianas, lejos de los ids de álbum reales. */
+private const val COVER_KEY_BASE = Long.MIN_VALUE / 2
+
+/** Carátula mediana para la cuadrícula de álbumes; el tamaño lo da [modifier]. */
+@Composable
+internal fun Cover(songId: Long, albumId: Long, seed: String, modifier: Modifier = Modifier) {
+  Art(songId, cacheKey = COVER_KEY_BASE + albumId, seed = seed, sizePx = COVER_PX, modifier = modifier, corner = 12.dp, iconSize = 48.dp)
+}
 /** Icono en un recuadro del mismo tamaño que una miniatura, para que todas las filas alineen igual. */
 @Composable
 internal fun GroupIcon(icon: Int, modifier: Modifier = Modifier) {

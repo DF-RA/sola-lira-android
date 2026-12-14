@@ -66,6 +66,8 @@ internal sealed interface LibraryDialog {
   data object SleepTimer : LibraryDialog
 
   data object Theme : LibraryDialog
+
+  data object View : LibraryDialog
 }
 
 @Composable
@@ -142,6 +144,7 @@ internal fun LibraryDialogHost(
     is LibraryDialog.Details -> DetailsDialog(dialog.song, dismiss)
     LibraryDialog.SleepTimer -> SleepTimerDialog(sleepTimerEndsAt, actions, dismiss)
     LibraryDialog.Theme -> ThemeDialog(dismiss)
+    LibraryDialog.View -> ViewDialog(dismiss)
   }
 }
 
@@ -391,6 +394,74 @@ private fun ThemeDialog(onDismiss: () -> Unit) {
             Box(modifier = Modifier.padding(start = 12.dp).size(24.dp).clip(CircleShape).background(palette.seed))
             Text(stringResource(palette.labelRes), modifier = Modifier.padding(start = 12.dp))
           }
+        }
+      }
+    },
+    confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) } },
+  )
+}
+
+/** Una opción con nombre y una línea que explica qué cambia. */
+@Composable
+private fun OptionRow(label: Int, description: Int, isSelected: Boolean, onClick: () -> Unit) {
+  Row(
+    modifier =
+      Modifier.fillMaxWidth().heightIn(min = 56.dp).selectable(selected = isSelected, role = Role.RadioButton, onClick = onClick),
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
+    RadioButton(selected = isSelected, onClick = null)
+    Column(modifier = Modifier.padding(start = 12.dp)) {
+      Text(stringResource(label))
+      Text(
+        text = stringResource(description),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+      )
+    }
+  }
+}
+
+@Composable
+private fun OptionGroupTitle(label: Int) {
+  Text(
+    text = stringResource(label),
+    modifier = Modifier.padding(top = 12.dp, bottom = 4.dp),
+    style = MaterialTheme.typography.titleSmall,
+    color = MaterialTheme.colorScheme.primary,
+  )
+}
+
+/** Elegir cómo se ve la biblioteca. Cada cambio se aplica al momento, detrás del diálogo. */
+@Composable
+private fun ViewDialog(onDismiss: () -> Unit) {
+  val context = LocalContext.current
+  val options by ViewSettings.options.collectAsStateWithLifecycle()
+  val set = { changed: ViewOptions -> ViewSettings.set(context, changed) }
+  AlertDialog(
+    onDismissRequest = onDismiss,
+    title = { Text(stringResource(R.string.view_title)) },
+    text = {
+      Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+        OptionGroupTitle(R.string.view_nav)
+        OptionRow(R.string.view_nav_bottom, R.string.view_nav_bottom_note, options.nav == NavStyle.BOTTOM_BAR) {
+          set(options.copy(nav = NavStyle.BOTTOM_BAR))
+        }
+        OptionRow(R.string.view_nav_tabs, R.string.view_nav_tabs_note, options.nav == NavStyle.TABS) {
+          set(options.copy(nav = NavStyle.TABS))
+        }
+        OptionGroupTitle(R.string.view_density)
+        OptionRow(R.string.view_comfortable, R.string.view_comfortable_note, options.density == ListDensity.COMFORTABLE) {
+          set(options.copy(density = ListDensity.COMFORTABLE))
+        }
+        OptionRow(R.string.view_compact, R.string.view_compact_note, options.density == ListDensity.COMPACT) {
+          set(options.copy(density = ListDensity.COMPACT))
+        }
+        OptionGroupTitle(R.string.view_albums)
+        OptionRow(R.string.view_grid, R.string.view_grid_note, options.albums == AlbumView.GRID) {
+          set(options.copy(albums = AlbumView.GRID))
+        }
+        OptionRow(R.string.view_list, R.string.view_list_note, options.albums == AlbumView.LIST) {
+          set(options.copy(albums = AlbumView.LIST))
         }
       }
     },

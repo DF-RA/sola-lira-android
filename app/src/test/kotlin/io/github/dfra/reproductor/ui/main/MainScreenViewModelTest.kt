@@ -111,6 +111,17 @@ class MainScreenViewModelTest {
   }
 
   @Test
+  fun onTabSelected_closesOpenGroupAndSearch() {
+    val viewModel = viewModel()
+    viewModel.onQueryChange("algo")
+    viewModel.onGroupClick("album:10")
+
+    viewModel.onTabSelected(LibraryTab.ARTISTS)
+
+    assertEquals(Browsing(tab = LibraryTab.ARTISTS), viewModel.browsing.value)
+  }
+
+  @Test
   fun onBack_fromQueue_returnsToNowPlaying() {
     val viewModel = viewModel()
     viewModel.onOpenOverlay(Overlay.QUEUE)

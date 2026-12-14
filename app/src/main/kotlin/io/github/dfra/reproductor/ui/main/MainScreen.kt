@@ -25,6 +25,11 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -38,6 +43,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.Scaffold
@@ -72,7 +80,10 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -167,6 +178,7 @@ fun MainScreen(
   val playbackState by viewModel.playbackState.collectAsStateWithLifecycle()
   val equalizer by viewModel.equalizer.collectAsStateWithLifecycle()
   val sleepTimerEndsAt by viewModel.sleepTimerEndsAt.collectAsStateWithLifecycle()
+  val view by ViewSettings.options.collectAsStateWithLifecycle()
   var permissionDenied by rememberSaveable { mutableStateOf(false) }
 
   val permissionLauncher =
@@ -258,6 +270,7 @@ fun MainScreen(
     equalizer = equalizer,
     sleepTimerEndsAt = sleepTimerEndsAt,
     actions = actions,
+    view = view,
   )
 }
 
@@ -274,6 +287,7 @@ internal fun MainScreen(
   equalizer: EqualizerState? = null,
   sleepTimerEndsAt: Long? = null,
   actions: ScreenActions = ScreenActions(),
+  view: ViewOptions = ViewOptions(),
 ) {
   val library = (uiState as? MainScreenUiState.Success)?.library
   val openGroup =
@@ -347,7 +361,14 @@ internal fun MainScreen(
       )
     },
     bottomBar = {
-      if (playbackState.currentSongId != null) MiniPlayer(playbackState, actions)
+      // La barra de apartados va abajo del todo; la canción actual, justo encima.
+      val showNavigation = view.nav == NavStyle.BOTTOM_BAR && library != null
+      Column {
+        if (playbackState.currentSongId != null) {
+          MiniPlayer(playbackState, actions, applyNavigationPadding = !showNavigation)
+        }
+        if (showNavigation) LibraryNavigationBar(browsing.tab, actions)
+      }
     },
   ) { innerPadding ->
     Box(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
@@ -364,6 +385,7 @@ internal fun MainScreen(
               currentSongId = playbackState.currentSongId,
               favorites = favorites,
               groupKey = openGroup?.key,
+              density = view.density,
               actions = actions,
               onDialog = { dialog = it },
             )
@@ -376,7 +398,7 @@ internal fun MainScreen(
           } else if (uiState.library.songs.isEmpty() && uiState.library.hidden.isEmpty()) {
             Centered { Text(stringResource(R.string.no_songs)) }
           } else {
-            LibraryContent(uiState.library, playlists, browsing, rows, actions) { dialog = it }
+            LibraryContent(uiState.library, playlists, browsing, view, rows, actions) { dialog = it }
           }
         }
       }
@@ -427,6 +449,7 @@ private fun LibraryMenu(
   MenuItem(R.string.rescan) { close(); actions.onRescan() }
   MenuItem(R.string.find_duplicates) { close(); actions.onGroupClick(DUPLICATES_KEY) }
   MenuItem(R.string.hidden_files) { close(); actions.onGroupClick(HIDDEN_KEY) }
+  MenuItem(R.string.view_options) { close(); onDialog(LibraryDialog.View) }
   MenuItem(R.string.theme) { close(); onDialog(LibraryDialog.Theme) }
 }
 
@@ -447,6 +470,7 @@ internal class SongRows(
   val favorites: Set<String>,
   /** Clave del grupo abierto, si las filas pertenecen a uno; cambia las opciones del menú. */
   val groupKey: String?,
+  val density: ListDensity,
   val actions: ScreenActions,
   val onDialog: (LibraryDialog) -> Unit,
 )
@@ -457,6 +481,7 @@ private fun LibraryContent(
   library: Library,
   playlists: PlaylistData,
   browsing: Browsing,
+  view: ViewOptions,
   rows: SongRows,
   actions: ScreenActions,
   onDialog: (LibraryDialog) -> Unit,
@@ -503,26 +528,72 @@ private fun LibraryContent(
       return@Column
     }
 
-    // Desplazable: cada pestaña mide lo que su texto, así ninguno se corta en pantallas angostas.
-    PrimaryScrollableTabRow(selectedTabIndex = browsing.tab.ordinal, edgePadding = 8.dp) {
-      LibraryTab.entries.forEach { tab ->
-        Tab(
-          selected = tab == browsing.tab,
-          onClick = { actions.onTabSelected(tab) },
-          text = { Text(stringResource(tab.labelRes), maxLines = 1) },
-          // La pestaña activa se distingue por color y por la línea; las demás van en tono neutro.
-          unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+    if (view.nav == NavStyle.TABS) {
+      // Desplazable: cada pestaña mide lo que su texto, así ninguno se corta en pantallas angostas.
+      PrimaryScrollableTabRow(selectedTabIndex = browsing.tab.ordinal, edgePadding = 8.dp) {
+        LibraryTab.entries.forEach { tab -> LibraryTabItem(tab, browsing.tab, actions) }
+      }
+    } else if (browsing.tab in MORE_TABS) {
+      // Con la barra inferior, "Más" agrupa los apartados que no caben en ella.
+      PrimaryTabRow(selectedTabIndex = MORE_TABS.indexOf(browsing.tab)) {
+        MORE_TABS.forEach { tab -> LibraryTabItem(tab, browsing.tab, actions) }
       }
     }
 
     when (browsing.tab) {
       LibraryTab.SONGS -> SongList(library.songs, rows)
-      LibraryTab.ALBUMS -> GroupList(library.albums, actions, onDialog, showArt = true)
+      LibraryTab.ALBUMS ->
+        if (view.albums == AlbumView.GRID) {
+          GroupGrid(library.albums, actions, onDialog)
+        } else {
+          GroupList(library.albums, actions, onDialog, showArt = true)
+        }
       LibraryTab.ARTISTS -> GroupList(library.artists, actions, onDialog, icon = R.drawable.ic_person)
       LibraryTab.GENRES -> GroupList(library.genres, actions, onDialog, icon = R.drawable.ic_label)
       LibraryTab.FOLDERS -> GroupList(library.folders, actions, onDialog, icon = R.drawable.ic_folder)
       LibraryTab.PLAYLISTS -> PlaylistsTab(library, playlists, actions.onGroupClick, onDialog)
+    }
+  }
+}
+
+/** Apartados que, con la barra inferior, quedan dentro de "Más". */
+private val MORE_TABS = listOf(LibraryTab.GENRES, LibraryTab.FOLDERS)
+
+@Composable
+private fun LibraryTabItem(tab: LibraryTab, current: LibraryTab, actions: ScreenActions) {
+  Tab(
+    selected = tab == current,
+    onClick = { actions.onTabSelected(tab) },
+    text = { Text(stringResource(tab.labelRes), maxLines = 1) },
+    // La pestaña activa se distingue por color y por la línea; las demás van en tono neutro.
+    unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+  )
+}
+
+private class NavDestination(val tab: LibraryTab, val icon: Int, val label: Int)
+
+/** De 3 a 5 destinos, como pide la guía de Android para una barra inferior. */
+private val NAV_DESTINATIONS =
+  listOf(
+    NavDestination(LibraryTab.SONGS, R.drawable.ic_music_note, R.string.tab_songs),
+    NavDestination(LibraryTab.ALBUMS, R.drawable.ic_album, R.string.tab_albums),
+    NavDestination(LibraryTab.ARTISTS, R.drawable.ic_person, R.string.tab_artists),
+    NavDestination(LibraryTab.PLAYLISTS, R.drawable.ic_queue_music, R.string.tab_playlists),
+    NavDestination(LibraryTab.GENRES, R.drawable.ic_more_horiz, R.string.nav_more),
+  )
+
+/** Navegación principal en la parte baja de la pantalla, al alcance del pulgar. Cada destino lleva icono y nombre. */
+@Composable
+private fun LibraryNavigationBar(current: LibraryTab, actions: ScreenActions) {
+  NavigationBar {
+    NAV_DESTINATIONS.forEach { destination ->
+      val isSelected = destination.tab == current || (destination.tab == LibraryTab.GENRES && current in MORE_TABS)
+      NavigationBarItem(
+        selected = isSelected,
+        onClick = { actions.onTabSelected(destination.tab) },
+        icon = { Icon(painterResource(destination.icon), contentDescription = null) },
+        label = { Text(stringResource(destination.label), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+      )
     }
   }
 }
@@ -595,6 +666,8 @@ private fun SongRow(song: Song, shownSongs: List<Song>, rows: SongRows) {
   // Con letra grande el texto ocupa dos líneas y la duración baja a la segunda, en vez de cortarse.
   val isLargeText = LocalDensity.current.fontScale >= LARGE_TEXT_SCALE
   val textLines = if (isLargeText) 2 else 1
+  // Compacta: una sola línea sin carátula. Con letra grande se ignora, para no cortar el texto.
+  val isCompact = rows.density == ListDensity.COMPACT && !isLargeText
   val duration = formatDuration(song.durationMs)
   val detailsSpoken = "$artist, $album, ${spokenDuration(song.durationMs)}"
   val playLabel = stringResource(R.string.play)
@@ -618,22 +691,56 @@ private fun SongRow(song: Song, shownSongs: List<Song>, rows: SongRows) {
               )
           }
         },
-    leadingContent = {
-      Box(contentAlignment = Alignment.Center) {
-        Thumbnail(song.id, song.albumId, seed = song.album ?: song.title)
-        if (isCurrent) NowPlayingBadge()
+    leadingContent =
+      if (isCompact) {
+        null
+      } else {
+        {
+          Box(contentAlignment = Alignment.Center) {
+            Thumbnail(song.id, song.albumId, seed = song.album ?: song.title)
+            if (isCurrent) NowPlayingBadge()
+          }
+        }
+      },
+    headlineContent = {
+      val titleColor = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+      if (isCompact) {
+        // Todo en una línea: marcas de "sonando" y favorita, título y artista en tono secundario.
+        val secondary = MaterialTheme.colorScheme.onSurfaceVariant
+        Row(verticalAlignment = Alignment.CenterVertically) {
+          if (isCurrent) {
+            Icon(painterResource(R.drawable.ic_play), contentDescription = null, modifier = Modifier.padding(end = 4.dp).size(16.dp), tint = titleColor)
+          }
+          if (isFavorite) {
+            Icon(
+              painter = painterResource(R.drawable.ic_favorite),
+              contentDescription = stringResource(R.string.favorite_mark),
+              modifier = Modifier.padding(end = 4.dp).size(14.dp),
+              tint = MaterialTheme.colorScheme.primary,
+            )
+          }
+          Text(
+            text =
+              buildAnnotatedString {
+                withStyle(SpanStyle(color = titleColor, fontWeight = if (isCurrent) FontWeight.SemiBold else null)) { append(song.title) }
+                withStyle(SpanStyle(color = secondary)) { append("  ·  $artist") }
+              },
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.semantics { contentDescription = "${song.title}, $detailsSpoken" },
+          )
+        }
+      } else {
+        Text(
+          text = song.title,
+          maxLines = textLines,
+          overflow = TextOverflow.Ellipsis,
+          color = titleColor,
+          fontWeight = if (isCurrent) FontWeight.SemiBold else null,
+        )
       }
     },
-    headlineContent = {
-      Text(
-        text = song.title,
-        maxLines = textLines,
-        overflow = TextOverflow.Ellipsis,
-        color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-        fontWeight = if (isCurrent) FontWeight.SemiBold else null,
-      )
-    },
-    supportingContent = {
+    supportingContent = if (isCompact) null else ({
       // La favorita se marca junto al artista: así no le quita ancho al título.
       Row(verticalAlignment = Alignment.CenterVertically) {
         if (isFavorite) {
@@ -651,7 +758,7 @@ private fun SongRow(song: Song, shownSongs: List<Song>, rows: SongRows) {
           modifier = Modifier.semantics { contentDescription = detailsSpoken },
         )
       }
-    },
+    }),
     trailingContent = {
       Row(verticalAlignment = Alignment.CenterVertically) {
         if (!isLargeText) {
@@ -771,6 +878,46 @@ private fun GroupList(
   }
 }
 
+/** Álbumes como mosaico de carátulas: la imagen es lo que los distingue de un vistazo. */
+@Composable
+private fun GroupGrid(groups: List<SongGroup>, actions: ScreenActions, onDialog: (LibraryDialog) -> Unit) {
+  val openLabel = stringResource(R.string.open)
+  LazyVerticalGrid(
+    columns = GridCells.Adaptive(minSize = 150.dp),
+    modifier = Modifier.fillMaxSize(),
+    contentPadding = PaddingValues(12.dp),
+    horizontalArrangement = Arrangement.spacedBy(12.dp),
+    verticalArrangement = Arrangement.spacedBy(12.dp),
+  ) {
+    gridItems(groups, key = { it.key }) { group ->
+      val first = group.songs.firstOrNull()
+      val detail =
+        if (group.isVariousArtists) stringResource(R.string.various_artists)
+        else group.subtitle ?: stringResource(R.string.unknown_artist)
+      Column(
+        modifier = Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = openLabel) { actions.onGroupClick(group.key) }
+      ) {
+        if (first != null) {
+          Cover(first.id, first.albumId, seed = first.album ?: first.title, modifier = Modifier.fillMaxWidth().aspectRatio(1f))
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+          Column(modifier = Modifier.weight(1f).padding(start = 4.dp, top = 6.dp, bottom = 6.dp)) {
+            Text(groupTitle(group), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall)
+            Text(
+              text = detail,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+          }
+          OverflowMenu { close -> GroupMenu(group, actions, close, onDialog) }
+        }
+      }
+    }
+  }
+}
+
 @Composable
 private fun PlaylistsTab(
   library: Library,
@@ -811,7 +958,7 @@ private fun PlaylistsTab(
 
 /** Barra inferior con la canción actual: carátula, avance y controles. Tocar el texto abre la pantalla completa. */
 @Composable
-private fun MiniPlayer(state: PlaybackState, actions: ScreenActions) {
+private fun MiniPlayer(state: PlaybackState, actions: ScreenActions, applyNavigationPadding: Boolean = true) {
   var progress by remember { mutableFloatStateOf(0f) }
   LaunchedEffect(state.currentSongId, state.isPlaying, state.durationMs) {
     do {
@@ -821,7 +968,7 @@ private fun MiniPlayer(state: PlaybackState, actions: ScreenActions) {
   }
   val isLargeText = LocalDensity.current.fontScale >= LARGE_TEXT_SCALE
   Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
-    Column(modifier = Modifier.navigationBarsPadding()) {
+    Column(modifier = if (applyNavigationPadding) Modifier.navigationBarsPadding() else Modifier) {
       LinearProgressIndicator(
         progress = { progress },
         // El avance ya lo anuncia la pantalla de reproducción; aquí solo es un adorno visual.
