@@ -2,5 +2,5 @@
 <resources>
 
     <!-- Dark window from startup, so it does not flash white with the dark theme. -->
-    <style name="Theme.Reproductor" parent="android:Theme.Material.NoActionBar" />
+    <style name="Theme.SolaLira" parent="android:Theme.Material.NoActionBar" />
 </resources>

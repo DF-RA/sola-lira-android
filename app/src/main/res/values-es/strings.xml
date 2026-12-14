@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">Reproductor</string>
+    <string name="app_name">Sola Lira</string>
     <string name="library_title">Biblioteca</string>
     <string name="tab_songs">Canciones</string>
     <string name="tab_albums">Álbumes</string>
@@ -149,7 +149,7 @@
     <string name="no_songs">No se encontró música en este teléfono.</string>
     <string name="load_error">No se pudo leer la música: %s</string>
     <string name="permission_rationale">Para mostrar tu música, la app necesita permiso para leer los archivos de audio del teléfono.</string>
-    <string name="permission_denied">Sin el permiso de audio no se puede mostrar la música. Si el aviso ya no aparece, actívalo en Ajustes &gt; Aplicaciones &gt; Reproductor &gt; Permisos.</string>
+    <string name="permission_denied">Sin el permiso de audio no se puede mostrar la música. Si el aviso ya no aparece, actívalo en Ajustes &gt; Aplicaciones &gt; Sola Lira &gt; Permisos.</string>
     <string name="now_playing">Reproduciendo</string>
     <string name="close">Cerrar</string>
     <string name="shuffle_on">Aleatorio activado</string>

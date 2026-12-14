@@ -14,7 +14,7 @@ EMU="$SDK/emulator/emulator.exe"
 APK="D:/proyectos/reproductor-android/app/build/outputs/apk/debug/app-debug.apk"
 MUSIC="D:/proyectos/musica-prueba"
 OUT="${1:-D:/proyectos/reproductor-android-pruebas}"
-PKG=io.github.dfra.reproductor
+PKG=io.github.df_ra.solalira
 PORT=5560
 S="emulator-$PORT"
 

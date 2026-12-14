@@ -14,10 +14,10 @@ plugins {
 }
 
 android {
-  namespace = "io.github.dfra.reproductor"
+  namespace = "io.github.df_ra.solalira"
   compileSdk = 36
   defaultConfig {
-    applicationId = "io.github.dfra.reproductor"
+    applicationId = "io.github.df_ra.solalira"
     minSdk = 26
     targetSdk = 36
     versionCode = 1

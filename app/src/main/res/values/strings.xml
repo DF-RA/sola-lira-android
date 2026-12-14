@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">Reproductor</string>
+    <string name="app_name">Sola Lira</string>
     <string name="library_title">Library</string>
     <string name="tab_songs">Songs</string>
     <string name="tab_albums">Albums</string>
@@ -149,7 +149,7 @@
     <string name="no_songs">No music found on this phone.</string>
     <string name="load_error">Could not read your music: %s</string>
     <string name="permission_rationale">To show your music, the app needs permission to read the audio files on your phone.</string>
-    <string name="permission_denied">Without the audio permission, your music cannot be shown. If the prompt no longer appears, turn it on in Settings &gt; Apps &gt; Reproductor &gt; Permissions.</string>
+    <string name="permission_denied">Without the audio permission, your music cannot be shown. If the prompt no longer appears, turn it on in Settings &gt; Apps &gt; Sola Lira &gt; Permissions.</string>
     <string name="now_playing">Now playing</string>
     <string name="close">Close</string>
     <string name="shuffle_on">Shuffle on</string>
