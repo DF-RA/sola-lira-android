@@ -36,6 +36,8 @@ data class PlaybackState(
   val hasPrevious: Boolean = false,
   val isShuffleOn: Boolean = false,
   val repeatMode: RepeatMode = RepeatMode.OFF,
+  /** Speed the player is really using; 1 is normal. */
+  val speed: Float = DEFAULT_PLAYBACK_SPEED,
   /** Position of the current track within the queue, and the queue size. */
   val currentIndex: Int = 0,
   val queueSize: Int = 0,
@@ -94,6 +96,9 @@ interface PlaybackController {
   fun toggleShuffle()
 
   fun cycleRepeat()
+
+  /** Changes the speed of the whole queue without altering the pitch. */
+  fun setSpeed(speed: Float) = Unit
 
   /** Position within the current track. It changes without notice: whoever shows it polls it. */
   fun currentPositionMs(): Long
@@ -169,6 +174,8 @@ class Media3PlaybackController(context: Context) : PlaybackController {
   override fun cycleRepeat() = withController {
     it.repeatMode = it.repeatMode.toRepeatMode().next().toPlayerRepeatMode()
   }
+
+  override fun setSpeed(speed: Float) = withController { it.setPlaybackSpeed(speed) }
 
   override fun currentPositionMs(): Long = controller?.currentPosition?.coerceAtLeast(0) ?: 0
 
@@ -284,6 +291,7 @@ private fun Player.toPlaybackState(queueVersion: Int): PlaybackState {
     hasPrevious = hasPreviousMediaItem(),
     isShuffleOn = shuffleModeEnabled,
     repeatMode = repeatMode.toRepeatMode(),
+    speed = playbackParameters.speed,
     currentIndex = currentMediaItemIndex,
     queueSize = mediaItemCount,
     queueVersion = queueVersion,

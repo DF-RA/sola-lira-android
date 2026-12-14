@@ -24,6 +24,7 @@ internal class ScreenActions(
   val onSeek: (Long) -> Unit = {},
   val onToggleShuffle: () -> Unit = {},
   val onCycleRepeat: () -> Unit = {},
+  val onPlaybackSpeed: (Float) -> Unit = {},
   /** Position within the current track, read on the spot. */
   val positionMs: () -> Long = { 0 },
   // Queue

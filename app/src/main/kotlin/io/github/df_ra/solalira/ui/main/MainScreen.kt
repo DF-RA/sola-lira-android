@@ -111,9 +111,11 @@ import io.github.df_ra.solalira.data.playlistGroup
 import io.github.df_ra.solalira.data.playlistIdOf
 import io.github.df_ra.solalira.data.resolveGroup
 import io.github.df_ra.solalira.data.searchSongs
+import io.github.df_ra.solalira.playback.DEFAULT_PLAYBACK_SPEED
 import io.github.df_ra.solalira.playback.EqualizerState
 import io.github.df_ra.solalira.playback.Media3PlaybackController
 import io.github.df_ra.solalira.playback.PlaybackState
+import io.github.df_ra.solalira.playback.isSameSpeed
 import io.github.df_ra.solalira.playback.songUri
 import io.github.df_ra.solalira.ui.theme.SolaLiraTheme
 import kotlinx.coroutines.delay
@@ -235,6 +237,7 @@ fun MainScreen(
       onSeek = viewModel::onSeek,
       onToggleShuffle = viewModel::onToggleShuffle,
       onCycleRepeat = viewModel::onCycleRepeat,
+      onPlaybackSpeed = viewModel::onPlaybackSpeed,
       positionMs = viewModel::currentPositionMs,
       queueSnapshot = viewModel::queueSnapshot,
       onPlayQueueItem = viewModel::onPlayQueueItem,
@@ -323,6 +326,23 @@ internal fun MainScreen(
       library?.songs?.firstOrNull { it.id == playbackState.currentSongId }?.customCover
     }
 
+  // Before the overlays: the speed dialog also opens from the Now playing screen.
+  dialog?.let {
+    LibraryDialogHost(
+      dialog = it,
+      playlists = playlists,
+      genres = remember(library) { library?.genres?.mapNotNull { group -> group.title }.orEmpty() },
+      sleepTimerEndsAt = sleepTimerEndsAt,
+      playbackSpeed = playbackState.speed,
+      actions = actions,
+      onDialog = { next ->
+        dialog = next
+        // When a dialog closed, focus landed on the search field and opened the keyboard.
+        if (next == null) focusManager.clearFocus()
+      },
+    )
+  }
+
   when (browsing.overlay) {
     Overlay.NOW_PLAYING ->
       if (playbackState.currentSongId != null) {
@@ -336,6 +356,7 @@ internal fun MainScreen(
           actions = actions,
           modifier = modifier,
           customCover = currentCover,
+          onSpeedClick = { dialog = LibraryDialog.PlaybackSpeed },
         )
         return
       }
@@ -375,7 +396,7 @@ internal fun MainScreen(
           if (library != null) {
             OverflowMenu { close ->
               if (openGroup == null) {
-                LibraryMenu(library, sleepTimerEndsAt != null, actions, close) { dialog = it }
+                LibraryMenu(library, sleepTimerEndsAt != null, playbackState.speed, actions, close) { dialog = it }
               } else {
                 GroupMenu(openGroup, actions, close) { dialog = it }
                 if (openPlaylist != null) {
@@ -432,21 +453,6 @@ internal fun MainScreen(
       }
     }
   }
-
-  dialog?.let {
-    LibraryDialogHost(
-      dialog = it,
-      playlists = playlists,
-      genres = remember(library) { library?.genres?.mapNotNull { group -> group.title }.orEmpty() },
-      sleepTimerEndsAt = sleepTimerEndsAt,
-      actions = actions,
-      onDialog = { next ->
-        dialog = next
-        // When a dialog closed, focus landed on the search field and opened the keyboard.
-        if (next == null) focusManager.clearFocus()
-      },
-    )
-  }
 }
 
 private fun emptyMessage(groupKey: String): Int =
@@ -467,12 +473,22 @@ private fun MenuItem(label: Int, enabled: Boolean = true, onClick: () -> Unit) {
 private fun LibraryMenu(
   library: Library,
   isSleepTimerOn: Boolean,
+  playbackSpeed: Float,
   actions: ScreenActions,
   close: () -> Unit,
   onDialog: (LibraryDialog) -> Unit,
 ) {
   MenuItem(R.string.shuffle_all, enabled = library.songs.isNotEmpty()) { close(); actions.onShuffleAll(library.songs) }
   MenuItem(if (isSleepTimerOn) R.string.sleep_timer_on else R.string.sleep_timer) { close(); onDialog(LibraryDialog.SleepTimer) }
+  DropdownMenuItem(
+    text = {
+      Text(
+        if (isSameSpeed(playbackSpeed, DEFAULT_PLAYBACK_SPEED)) stringResource(R.string.playback_speed)
+        else stringResource(R.string.playback_speed_value, speedLabel(playbackSpeed))
+      )
+    },
+    onClick = { close(); onDialog(LibraryDialog.PlaybackSpeed) },
+  )
   MenuItem(R.string.equalizer) { close(); actions.onOpenOverlay(Overlay.EQUALIZER) }
   MenuItem(R.string.rescan) { close(); actions.onRescan() }
   MenuItem(R.string.find_duplicates) { close(); actions.onGroupClick(DUPLICATES_KEY) }
@@ -582,7 +598,6 @@ private fun LibraryContent(
         }
       LibraryTab.ARTISTS -> GroupList(library.artists, actions, onDialog, icon = R.drawable.ic_person)
       LibraryTab.GENRES -> GroupList(library.genres, actions, onDialog, icon = R.drawable.ic_label)
-      LibraryTab.FOLDERS -> GroupList(library.folders, actions, onDialog, icon = R.drawable.ic_folder)
       LibraryTab.PLAYLISTS -> PlaylistsTab(library, playlists, actions, onDialog)
       LibraryTab.FAVORITES -> {
         val favorites = remember(library, playlists.favorites) { favoritesGroup(library, playlists) }
@@ -614,24 +629,20 @@ private val LibraryTab.iconRes: Int
       LibraryTab.ALBUMS -> R.drawable.ic_album
       LibraryTab.ARTISTS -> R.drawable.ic_person
       LibraryTab.GENRES -> R.drawable.ic_label
-      LibraryTab.FOLDERS -> R.drawable.ic_explore
       LibraryTab.PLAYLISTS -> R.drawable.ic_queue_music
       LibraryTab.FAVORITES -> R.drawable.ic_favorite
     }
 
 /**
- * Main navigation at the bottom of the screen, within thumb reach. Four sections: Explore
- * (folders), the music, Playlists and Favorites. The music one holds the four ways of viewing
- * it; tapping it while already in it opens, upwards, the menu to switch between them.
+ * Main navigation at the bottom of the screen, within thumb reach. Three sections: the music,
+ * Playlists and Favorites. The music one holds the four ways of viewing it; tapping it while
+ * already in it opens, upwards, the menu to switch between them.
  */
 @Composable
 private fun LibraryNavigationBar(browsing: Browsing, labels: NavLabels, musicMenu: MusicMenu, actions: ScreenActions) {
   var isMusicMenuOpen by remember { mutableStateOf(false) }
   val isInMusic = browsing.tab in MUSIC_TABS
   NavigationBar {
-    NavItem(LibraryTab.FOLDERS, R.string.nav_explore, browsing.tab == LibraryTab.FOLDERS, labels) {
-      actions.onTabSelected(LibraryTab.FOLDERS)
-    }
     // The music: goes to the last view used; if you are already in it, opens the views menu.
     NavItem(
       tab = browsing.musicTab,
@@ -719,7 +730,6 @@ private val LibraryTab.labelRes: Int
       LibraryTab.ALBUMS -> R.string.tab_albums
       LibraryTab.ARTISTS -> R.string.tab_artists
       LibraryTab.GENRES -> R.string.tab_genres
-      LibraryTab.FOLDERS -> R.string.tab_folders
       LibraryTab.PLAYLISTS -> R.string.tab_playlists
       LibraryTab.FAVORITES -> R.string.favorites
     }
@@ -735,8 +745,7 @@ private fun groupTitle(group: SongGroup): String =
         group.key == DUPLICATES_KEY -> R.string.duplicates
         group.key.startsWith("album:") -> R.string.unknown_album
         group.key.startsWith("artist:") -> R.string.unknown_artist
-        group.key.startsWith("genre:") -> R.string.unknown_genre
-        else -> R.string.unknown_folder
+        else -> R.string.unknown_genre
       }
     )
 

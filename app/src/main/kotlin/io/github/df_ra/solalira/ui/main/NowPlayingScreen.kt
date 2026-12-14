@@ -5,19 +5,21 @@ import android.os.Build
 import android.util.Size
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalIconButton
@@ -45,6 +47,8 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -55,8 +59,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.df_ra.solalira.R
 import io.github.df_ra.solalira.data.formatDuration
+import io.github.df_ra.solalira.playback.DEFAULT_PLAYBACK_SPEED
 import io.github.df_ra.solalira.playback.PlaybackState
 import io.github.df_ra.solalira.playback.RepeatMode
+import io.github.df_ra.solalira.playback.isSameSpeed
 import io.github.df_ra.solalira.playback.songUri
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -70,6 +76,7 @@ internal fun NowPlayingScreen(
   actions: ScreenActions,
   modifier: Modifier = Modifier,
   customCover: String? = null,
+  onSpeedClick: () -> Unit = {},
 ) {
   val seed = state.album ?: state.title
   val artwork = rememberArtwork(state.currentSongId, customCover)
@@ -135,7 +142,7 @@ internal fun NowPlayingScreen(
         overflow = TextOverflow.Ellipsis,
       )
 
-      Progress(state, actions)
+      Progress(state, actions, onSpeedClick)
 
       Row(
         modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
@@ -198,7 +205,7 @@ private fun ToggleIcon(icon: Int, description: Int, isOn: Boolean, onClick: () -
 
 /** Progress bar: it updates by itself while playing and allows seeking by dragging. */
 @Composable
-private fun Progress(state: PlaybackState, actions: ScreenActions) {
+private fun Progress(state: PlaybackState, actions: ScreenActions, onSpeedClick: () -> Unit) {
   var positionMs by remember { mutableLongStateOf(actions.positionMs()) }
   var dragged by remember { mutableStateOf<Float?>(null) }
 
@@ -233,11 +240,43 @@ private fun Progress(state: PlaybackState, actions: ScreenActions) {
       },
       enabled = duration > 0,
     )
-    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-      Text(formatDuration(shownMs), style = MaterialTheme.typography.bodySmall)
-      Text(formatDuration(duration), style = MaterialTheme.typography.bodySmall)
+    // The speed button shares the line of the times, so it costs the cover only the 8 dp that keep
+    // it clear of the play button below.
+    Box(modifier = Modifier.fillMaxWidth().heightIn(min = 32.dp)) {
+      Text(formatDuration(shownMs), modifier = Modifier.align(Alignment.TopStart), style = MaterialTheme.typography.bodySmall)
+      SpeedButton(state.speed, onSpeedClick, modifier = Modifier.align(Alignment.TopCenter))
+      Text(formatDuration(duration), modifier = Modifier.align(Alignment.TopEnd), style = MaterialTheme.typography.bodySmall)
     }
-    Spacer(Modifier.height(8.dp))
+  }
+}
+
+/** Current speed as a small pill that opens the speed dialog; filled when it is not the normal one. */
+@Composable
+private fun SpeedButton(speed: Float, onClick: () -> Unit, modifier: Modifier = Modifier) {
+  val label = speedLabel(speed)
+  val spoken = stringResource(R.string.playback_speed_spoken, label)
+  val isNormal = isSameSpeed(speed, DEFAULT_PLAYBACK_SPEED)
+  val colors = MaterialTheme.colorScheme
+  // Not a Material button: those reserve 48 dp of height, which would push the cover out on short
+  // screens. The touch area still reaches past the pill into the free space around it.
+  Box(
+    modifier =
+      modifier
+        .widthIn(min = 48.dp)
+        .clip(CircleShape)
+        .background(if (isNormal) colors.surfaceContainerHigh else colors.secondaryContainer)
+        .clickable(role = Role.Button, onClick = onClick)
+        .semantics { contentDescription = spoken }
+        .padding(horizontal = 12.dp, vertical = 2.dp),
+    contentAlignment = Alignment.Center,
+  ) {
+    Text(
+      text = label,
+      modifier = Modifier.clearAndSetSemantics {},
+      style = MaterialTheme.typography.labelLarge,
+      color = if (isNormal) colors.onSurface else colors.onSecondaryContainer,
+      maxLines = 1,
+    )
   }
 }
 

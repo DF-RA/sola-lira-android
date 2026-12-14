@@ -20,9 +20,9 @@ android {
     applicationId = "io.github.df_ra.solalira"
     minSdk = 26
     targetSdk = 36
-    versionCode = 1
+    versionCode = 2
     // Format x.y.z: z for fixes and very small changes, y for new features, x for breaking changes.
-    versionName = "1.0.0"
+    versionName = "1.1.0"
   }
 
   signingConfigs {

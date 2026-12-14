@@ -44,6 +44,9 @@ import io.github.df_ra.solalira.data.Playlist
 import io.github.df_ra.solalira.data.PlaylistData
 import io.github.df_ra.solalira.data.Song
 import io.github.df_ra.solalira.data.formatDuration
+import io.github.df_ra.solalira.playback.DEFAULT_PLAYBACK_SPEED
+import io.github.df_ra.solalira.playback.PLAYBACK_SPEEDS
+import io.github.df_ra.solalira.playback.isSameSpeed
 import kotlinx.coroutines.delay
 
 /** The library dialogs; only one open at a time. */
@@ -66,6 +69,8 @@ internal sealed interface LibraryDialog {
 
   data object SleepTimer : LibraryDialog
 
+  data object PlaybackSpeed : LibraryDialog
+
   data object Theme : LibraryDialog
 
   data object View : LibraryDialog
@@ -78,6 +83,7 @@ internal fun LibraryDialogHost(
   /** Genres that already exist in the library, to pick one without typing it. */
   genres: List<String>,
   sleepTimerEndsAt: Long?,
+  playbackSpeed: Float,
   actions: ScreenActions,
   onDialog: (LibraryDialog?) -> Unit,
 ) {
@@ -144,6 +150,7 @@ internal fun LibraryDialogHost(
     is LibraryDialog.EditTags -> TagEditorDialog(dialog.song, actions, dismiss)
     is LibraryDialog.Details -> DetailsDialog(dialog.song, dismiss)
     LibraryDialog.SleepTimer -> SleepTimerDialog(sleepTimerEndsAt, actions, dismiss)
+    LibraryDialog.PlaybackSpeed -> PlaybackSpeedDialog(playbackSpeed, actions, dismiss)
     LibraryDialog.Theme -> ThemeDialog(dismiss)
     LibraryDialog.View -> ViewDialog(dismiss)
   }
@@ -353,6 +360,44 @@ private fun SleepTimerDialog(endsAt: Long?, actions: ScreenActions, onDismiss: (
       }
     },
     dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) } },
+  )
+}
+
+/** The offered speeds with the current one marked; tapping one applies it and closes. */
+@Composable
+private fun PlaybackSpeedDialog(current: Float, actions: ScreenActions, onDismiss: () -> Unit) {
+  AlertDialog(
+    onDismissRequest = onDismiss,
+    title = { Text(stringResource(R.string.playback_speed)) },
+    text = {
+      Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+        PLAYBACK_SPEEDS.forEach { speed ->
+          val isSelected = isSameSpeed(speed, current)
+          val label = speedLabel(speed)
+          Row(
+            modifier =
+              Modifier.fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .selectable(
+                  selected = isSelected,
+                  role = Role.RadioButton,
+                  onClick = {
+                    actions.onPlaybackSpeed(speed)
+                    onDismiss()
+                  },
+                ),
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            RadioButton(selected = isSelected, onClick = null)
+            Text(
+              text = if (speed == DEFAULT_PLAYBACK_SPEED) stringResource(R.string.playback_speed_normal, label) else label,
+              modifier = Modifier.padding(start = 12.dp),
+            )
+          }
+        }
+      }
+    },
+    confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) } },
   )
 }
 

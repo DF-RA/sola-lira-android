@@ -47,6 +47,7 @@ import io.github.df_ra.solalira.R
 import io.github.df_ra.solalira.playback.EqualizerState
 import io.github.df_ra.solalira.playback.PlaybackState
 import java.text.DecimalFormatSymbols
+import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -152,6 +153,19 @@ internal fun decibelLabel(level: Int, decimalSeparator: Char = localDecimalSepar
   val sign = if (tenths > 0) "+" else if (tenths < 0) "−" else ""
   val abs = kotlin.math.abs(tenths)
   return "$sign${abs / 10}$decimalSeparator${abs % 10} dB"
+}
+
+/** "1×", "1.1×", "1.25×": hundredths at most and no trailing zeros. */
+internal fun speedLabel(speed: Float, decimalSeparator: Char = localDecimalSeparator()): String {
+  val hundredths = (speed * 100).roundToInt()
+  val fraction = hundredths % 100
+  val decimals =
+    when {
+      fraction == 0 -> ""
+      fraction % 10 == 0 -> "$decimalSeparator${fraction / 10}"
+      else -> "$decimalSeparator${fraction.toString().padStart(2, '0')}"
+    }
+  return "${hundredths / 100}$decimals×"
 }
 
 /** String resource for each preset name the system equalizer is known to report, always in English. */

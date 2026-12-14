@@ -11,6 +11,7 @@ import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.common.util.Util
@@ -31,6 +32,7 @@ import io.github.df_ra.solalira.MainActivity
 class PlaybackService : MediaSessionService(), PlaybackExtras.Host {
   private var mediaSession: MediaSession? = null
   private lateinit var queueStore: QueueStore
+  private lateinit var speedStore: PlaybackSpeedStore
   private lateinit var equalizerEngine: EqualizerEngine
   private val handler = Handler(Looper.getMainLooper())
   private val sleepTimerEnd = Runnable {
@@ -53,9 +55,18 @@ class PlaybackService : MediaSessionService(), PlaybackExtras.Host {
       }
     }
 
+  /** Saves the speed whoever changes it: the app or another controller of the session. */
+  private val speedSaver =
+    object : Player.Listener {
+      override fun onPlaybackParametersChanged(playbackParameters: PlaybackParameters) {
+        speedStore.save(playbackParameters.speed)
+      }
+    }
+
   override fun onCreate() {
     super.onCreate()
     queueStore = QueueStore(this)
+    speedStore = PlaybackSpeedStore(this)
     val player =
       ExoPlayer.Builder(this)
         .setAudioAttributes(
@@ -72,6 +83,9 @@ class PlaybackService : MediaSessionService(), PlaybackExtras.Host {
 
     restoreQueue(player)
     player.addListener(queueSaver)
+    // Changes only the speed: the pitch stays at 1, so the music keeps its natural tone.
+    player.setPlaybackSpeed(speedStore.load())
+    player.addListener(speedSaver)
 
     // The system equalizer is attached to the player's audio session.
     equalizerEngine = EqualizerEngine(this)
@@ -147,6 +161,7 @@ class PlaybackService : MediaSessionService(), PlaybackExtras.Host {
     saveQueue()
     mediaSession?.run {
       player.removeListener(queueSaver)
+      player.removeListener(speedSaver)
       player.release()
       release()
     }

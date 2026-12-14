@@ -16,6 +16,7 @@ import io.github.df_ra.solalira.data.movedIndex
 import io.github.df_ra.solalira.data.playlistIdOf
 import io.github.df_ra.solalira.data.playlistKey
 import io.github.df_ra.solalira.data.resolveGroup
+import io.github.df_ra.solalira.playback.PLAYBACK_SPEEDS
 import io.github.df_ra.solalira.playback.PlaybackController
 import io.github.df_ra.solalira.playback.PlaybackState
 import kotlinx.coroutines.Dispatchers
@@ -131,6 +132,25 @@ class MainScreenViewModelTest {
 
     assertEquals(LibraryTab.FAVORITES, viewModel.browsing.value.tab)
     assertEquals(LibraryTab.ALBUMS, viewModel.browsing.value.musicTab)
+  }
+
+  @Test
+  fun sections_areTheMusicViewsPlaylistsAndFavorites_andTheAppOpensOnSongs() {
+    assertEquals(MUSIC_TABS + listOf(LibraryTab.PLAYLISTS, LibraryTab.FAVORITES), LibraryTab.entries)
+    assertEquals(LibraryTab.SONGS, viewModel().browsing.value.tab)
+    assertEquals(LibraryTab.SONGS, viewModel().browsing.value.musicTab)
+  }
+
+  @Test
+  fun onPlaybackSpeed_reachesThePlayer_andTheStateShowsWhatThePlayerUses() {
+    val playback = FakePlayback()
+    val viewModel = viewModel(playback = playback)
+    assertEquals(1f, viewModel.playbackState.value.speed)
+
+    viewModel.onPlaybackSpeed(1.25f)
+
+    assertEquals(1.25f, playback.requestedSpeed)
+    assertEquals(1.25f, viewModel.playbackState.value.speed)
   }
 
   @Test
@@ -313,6 +333,13 @@ class MainScreenViewModelTest {
   }
 
   @Test
+  fun resolveGroup_withAKeyOfTheRemovedFoldersSection_findsNothing() {
+    val library = Library.from(SAMPLE)
+    assertNull(resolveGroup("folder:Music", library, PlaylistData()))
+    assertNull(resolveGroup("folder:", library, PlaylistData()))
+  }
+
+  @Test
   fun playlistKeys_andMoves() {
     assertEquals(7L, playlistIdOf(playlistKey(7)))
     assertNull(playlistIdOf(FAVORITES_KEY))
@@ -332,6 +359,10 @@ class MainScreenViewModelTest {
     assertEquals("+3,0 dB", decibelLabel(300, ','))
     assertEquals("0.0 dB", decibelLabel(0, '.'))
     assertEquals("−15.0 dB", decibelLabel(-1500, '.'))
+    assertEquals(listOf("0.75×", "1×", "1.1×", "1.25×", "1.5×", "1.75×", "2×"), PLAYBACK_SPEEDS.map { speedLabel(it, '.') })
+    assertEquals(listOf("0,75×", "1×", "1,1×", "1,25×", "1,5×", "1,75×", "2×"), PLAYBACK_SPEEDS.map { speedLabel(it, ',') })
+    assertEquals("1.05×", speedLabel(1.05f, '.'))
+    assertEquals("1.33×", speedLabel(1.3333f, '.'))
     assertEquals(256L, bitrateKbps(3_648_000, 114_000))
     assertNull(bitrateKbps(0, 114_000))
   }
@@ -395,6 +426,14 @@ private class FakePlayback : PlaybackController {
   override fun toggleShuffle() {}
 
   override fun cycleRepeat() {}
+
+  var requestedSpeed: Float? = null
+
+  /** Like the real player: the state reports the speed once it is applied. */
+  override fun setSpeed(speed: Float) {
+    requestedSpeed = speed
+    state.value = state.value.copy(speed = speed)
+  }
 
   override fun currentPositionMs(): Long = 0
 

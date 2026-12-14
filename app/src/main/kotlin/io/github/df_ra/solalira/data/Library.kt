@@ -2,12 +2,12 @@ package io.github.df_ra.solalira.data
 
 import java.text.Normalizer
 
-/** A set of songs shown together: an album, an artist or a folder. */
+/** A set of songs shown together: an album, an artist or a genre. */
 data class SongGroup(
   val key: String,
   /** Name to show; null when the file does not carry the tag. */
   val title: String?,
-  /** Secondary detail: the artist of an album or the path of a folder. */
+  /** Secondary detail: the artist of an album. */
   val subtitle: String? = null,
   /** Album with more than one artist (a compilation). */
   val isVariousArtists: Boolean = false,
@@ -19,7 +19,6 @@ data class Library(
   val songs: List<Song>,
   val albums: List<SongGroup>,
   val artists: List<SongGroup>,
-  val folders: List<SongGroup>,
   val genres: List<SongGroup> = emptyList(),
   /** Songs the user hid; they appear in none of the above. */
   val hidden: List<Song> = emptyList(),
@@ -27,14 +26,13 @@ data class Library(
   val duplicates: List<Song> = emptyList(),
 ) {
   companion object {
-    val EMPTY = Library(emptyList(), emptyList(), emptyList(), emptyList())
+    val EMPTY = Library(emptyList(), emptyList(), emptyList())
 
     fun from(songs: List<Song>, hidden: List<Song> = emptyList()): Library =
       Library(
         songs = songs,
         albums = groupAlbums(songs),
         artists = groupArtists(songs),
-        folders = groupFolders(songs),
         genres = groupGenres(songs),
         hidden = hidden,
         duplicates = findDuplicates(songs),
@@ -83,19 +81,6 @@ internal fun groupArtists(songs: List<Song>): List<SongGroup> =
         key = "artist:${foldedName.orEmpty()}",
         title = tracks.first().artist,
         songs = tracks.sortedWith(compareBy<Song> { it.album?.fold() }.then(byTrack)),
-      )
-    }
-    .sortedWith(byGroupTitle)
-
-internal fun groupFolders(songs: List<Song>): List<SongGroup> =
-  songs
-    .groupBy { it.folder }
-    .map { (folder, tracks) ->
-      SongGroup(
-        key = "folder:$folder",
-        title = folder.substringAfterLast('/').ifEmpty { null },
-        subtitle = folder.substringBeforeLast('/', "").ifEmpty { null },
-        songs = tracks.sortedBy { it.title.fold() },
       )
     }
     .sortedWith(byGroupTitle)
