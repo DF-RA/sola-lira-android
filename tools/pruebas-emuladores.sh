@@ -19,7 +19,7 @@ PORT=5560
 S="emulator-$PORT"
 
 # nombre  ancho  alto  densidad   (en dp: 320x533, 411x914, 448x997 y 800x1280)
-SCREENS="pequena:480:800:240 media:1080:2400:420 grande:1344:2992:480 tableta:1600:2560:320"
+SCREENS="${SCREENS:-pequena:480:800:240 media:1080:2400:420 grande:1344:2992:480 tableta:1600:2560:320}"
 VERSIONS="${VERSIONS:-26 29 35 36}"
 
 mkdir -p "$OUT"
