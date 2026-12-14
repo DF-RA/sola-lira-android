@@ -62,7 +62,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
-/** Pantalla completa de la canción que suena: carátula, avance y todos los controles. */
+/** Full screen of the song that is playing: cover, progress and all the controls. */
 @Composable
 internal fun NowPlayingScreen(
   state: PlaybackState,
@@ -73,8 +73,8 @@ internal fun NowPlayingScreen(
 ) {
   val seed = state.album ?: state.title
   val artwork = rememberArtwork(state.currentSongId, customCover)
-  // El fondo toma el color de la carátula. Va al 30 % para que el texto conserve su contraste
-  // incluso con una carátula blanca o negra.
+  // The background takes the color of the cover. It goes at 30% so the text keeps its contrast
+  // even with a white or black cover.
   val tint = remember(artwork, seed) { artwork?.let(::averageColor) ?: placeholderColors(seed).first }
   val isLargeText = LocalDensity.current.fontScale >= LARGE_TEXT_SCALE
   Surface(modifier = modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -94,7 +94,7 @@ internal fun NowPlayingScreen(
           text = stringResource(R.string.now_playing),
           modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
           style = MaterialTheme.typography.titleMedium,
-          // Una sola línea: con letra grande se partía a mitad de palabra.
+          // A single line: with large text it used to break mid-word.
           maxLines = 1,
           softWrap = false,
           overflow = TextOverflow.Ellipsis,
@@ -111,8 +111,8 @@ internal fun NowPlayingScreen(
         }
       }
 
-      // La carátula es un cuadrado que cabe en el espacio libre: en pantallas bajas se achica en vez
-      // de tapar el encabezado y el título.
+      // The cover is a square that fits in the free space: on short screens it shrinks instead of
+      // covering the header and the title.
       BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
         Artwork(artwork, seed, modifier = Modifier.size(minOf(maxWidth, maxHeight)))
       }
@@ -177,10 +177,10 @@ internal fun NowPlayingScreen(
   }
 }
 
-/** Botón de un modo (aleatorio, repetir): relleno cuando está activo, solo el icono cuando no. */
+/** Button for a mode (shuffle, repeat): filled when active, just the icon when not. */
 @Composable
 private fun ToggleIcon(icon: Int, description: Int, isOn: Boolean, onClick: () -> Unit) {
-  // Activo: fondo relleno además del color, para que el estado no dependa solo del tono.
+  // Active: filled background besides the color, so the state does not rely on the tone alone.
   if (isOn) {
     FilledTonalIconButton(onClick = onClick) {
       Icon(painterResource(icon), contentDescription = stringResource(description))
@@ -196,7 +196,7 @@ private fun ToggleIcon(icon: Int, description: Int, isOn: Boolean, onClick: () -
   }
 }
 
-/** Barra de avance: se actualiza sola mientras suena y permite saltar arrastrando. */
+/** Progress bar: it updates by itself while playing and allows seeking by dragging. */
 @Composable
 private fun Progress(state: PlaybackState, actions: ScreenActions) {
   var positionMs by remember { mutableLongStateOf(actions.positionMs()) }
@@ -216,7 +216,7 @@ private fun Progress(state: PlaybackState, actions: ScreenActions) {
     val positionLabel = stringResource(R.string.song_position)
     val positionSpoken = stringResource(R.string.position_of, formatDuration(shownMs), formatDuration(duration))
     Slider(
-      // El lector de pantalla dice "0:05 de 1:54" en vez de un porcentaje.
+      // The screen reader says "0:05 of 1:54" instead of a percentage.
       modifier = Modifier.semantics {
         contentDescription = positionLabel
         stateDescription = positionSpoken
@@ -241,11 +241,11 @@ private fun Progress(state: PlaybackState, actions: ScreenActions) {
   }
 }
 
-/** Color medio de una imagen: se reduce a un solo píxel. */
+/** Average color of an image: it is scaled down to a single pixel. */
 private fun averageColor(bitmap: Bitmap): Color =
   runCatching { Color(Bitmap.createScaledBitmap(bitmap, 1, 1, true).getPixel(0, 0)) }.getOrDefault(Color.Gray)
 
-/** Carátula grande incrustada en el archivo, pedida al sistema; null si no tiene o el teléfono es anterior a Android 10. */
+/** Large cover embedded in the file, requested from the system; null if it has none or the phone is older than Android 10. */
 @Composable
 private fun rememberArtwork(songId: Long?, customCover: String?): Bitmap? {
   val context = LocalContext.current
@@ -265,7 +265,7 @@ private fun rememberArtwork(songId: Long?, customCover: String?): Bitmap? {
   return bitmap
 }
 
-/** La carátula, o un degradado propio del álbum si no hay. */
+/** The cover, or a gradient specific to the album if there is none. */
 @Composable
 private fun Artwork(bitmap: Bitmap?, seed: String, modifier: Modifier = Modifier) {
   if (bitmap != null) {

@@ -89,12 +89,12 @@ class MainScreenViewModelTest {
   @Test
   fun onBack_closesOpenGroupFirst_thenClearsSearch() {
     val viewModel = viewModel()
-    viewModel.onQueryChange("algo")
+    viewModel.onQueryChange("something")
     viewModel.onGroupClick("album:10")
 
     viewModel.onBack()
     assertNull(viewModel.browsing.value.openKey)
-    assertEquals("algo", viewModel.browsing.value.query)
+    assertEquals("something", viewModel.browsing.value.query)
 
     viewModel.onBack()
     assertEquals("", viewModel.browsing.value.query)
@@ -115,7 +115,7 @@ class MainScreenViewModelTest {
   @Test
   fun onTabSelected_closesOpenGroupAndSearch() {
     val viewModel = viewModel()
-    viewModel.onQueryChange("algo")
+    viewModel.onQueryChange("something")
     viewModel.onGroupClick("album:10")
 
     viewModel.onTabSelected(LibraryTab.ARTISTS)
@@ -163,10 +163,10 @@ class MainScreenViewModelTest {
     val viewModel = viewModel(metadata = metadata)
     viewModel.loadSongs()
 
-    viewModel.onEditTags(SAMPLE[1], TagEdit(title = "Other", artist = "Alguien", album = "", genre = "Rock"))
+    viewModel.onEditTags(SAMPLE[1], TagEdit(title = "Other", artist = "Someone", album = "", genre = "Rock"))
 
     val edited = viewModel.library().songs.first { it.id == 2L }
-    assertEquals("Alguien", edited.artist)
+    assertEquals("Someone", edited.artist)
     assertEquals("Rock", edited.genre)
     assertNull(edited.album)
     assertEquals(setOf(MetaField.ARTIST, MetaField.GENRE), metadata.saved["Music/b.mp3"]?.keys)
@@ -179,14 +179,14 @@ class MainScreenViewModelTest {
     val viewModel = viewModel(covers = covers, playback = playback)
     viewModel.loadSongs()
 
-    viewModel.onSetCover(SAMPLE, "content://foto/1")
-    // La cola se entera, para que la notificación cambie de imagen.
-    assertEquals(listOf("caratula_1.jpg", "caratula_1.jpg"), playback.refreshedWith?.map { it.customCover })
-    assertEquals(listOf("caratula_1.jpg", "caratula_1.jpg"), viewModel.library().songs.map { it.customCover })
-    assertEquals(setOf("caratula_1.jpg"), covers.files)
+    viewModel.onSetCover(SAMPLE, "content://photo/1")
+    // The queue is told, so the notification changes its image.
+    assertEquals(listOf("cover_1.jpg", "cover_1.jpg"), playback.refreshedWith?.map { it.customCover })
+    assertEquals(listOf("cover_1.jpg", "cover_1.jpg"), viewModel.library().songs.map { it.customCover })
+    assertEquals(setOf("cover_1.jpg"), covers.files)
 
-    viewModel.onSetCover(SAMPLE, "content://foto/2")
-    assertEquals(setOf("caratula_2.jpg"), covers.files)
+    viewModel.onSetCover(SAMPLE, "content://photo/2")
+    assertEquals(setOf("cover_2.jpg"), covers.files)
 
     viewModel.onRemoveCover(SAMPLE)
     assertTrue(viewModel.library().songs.all { it.customCover == null })
@@ -199,7 +199,7 @@ class MainScreenViewModelTest {
     val viewModel = viewModel(covers = covers)
     viewModel.loadSongs()
 
-    viewModel.onSetCover(SAMPLE, "content://foto/rota")
+    viewModel.onSetCover(SAMPLE, "content://photo/broken")
 
     assertTrue(viewModel.library().songs.all { it.customCover == null })
   }
@@ -262,16 +262,16 @@ class MainScreenViewModelTest {
     viewModel.onCreatePlaylist("   ")
     assertTrue(viewModel.playlists.value.playlists.isEmpty())
 
-    viewModel.onCreatePlaylist("  Viaje  ", SAMPLE[1])
+    viewModel.onCreatePlaylist("  Trip  ", SAMPLE[1])
     val created = viewModel.playlists.value.playlists.single()
-    assertEquals("Viaje", created.name)
+    assertEquals("Trip", created.name)
     assertEquals(listOf("Music/b.mp3"), created.paths)
   }
 
   @Test
   fun onDeletePlaylist_closesItIfOpen() = runTest {
     val viewModel = viewModel()
-    viewModel.onCreatePlaylist("Viaje")
+    viewModel.onCreatePlaylist("Trip")
     val id = viewModel.playlists.value.playlists.single().id
     viewModel.onGroupClick(playlistKey(id))
 
@@ -284,7 +284,7 @@ class MainScreenViewModelTest {
   @Test
   fun playlist_keepsOrder_movesAndRemovesSongs() = runTest {
     val viewModel = viewModel()
-    viewModel.onCreatePlaylist("Viaje")
+    viewModel.onCreatePlaylist("Trip")
     val id = viewModel.playlists.value.playlists.single().id
     viewModel.onAddToPlaylist(id, SAMPLE[0])
     viewModel.onAddToPlaylist(id, SAMPLE[1])
@@ -303,8 +303,8 @@ class MainScreenViewModelTest {
     val library = Library.from(SAMPLE)
     val data =
       PlaylistData(
-        favorites = listOf("Music/b.mp3", "Music/borrado.mp3"),
-        playlists = listOf(Playlist(7, "Viaje", listOf("Music/b.mp3", "Music/a.mp3"))),
+        favorites = listOf("Music/b.mp3", "Music/deleted.mp3"),
+        playlists = listOf(Playlist(7, "Trip", listOf("Music/b.mp3", "Music/a.mp3"))),
       )
     assertEquals(listOf(2L), resolveGroup(FAVORITES_KEY, library, data)?.songs?.map { it.id })
     assertEquals(listOf(2L, 1L), resolveGroup(playlistKey(7), library, data)?.songs?.map { it.id })
@@ -324,12 +324,14 @@ class MainScreenViewModelTest {
 
   @Test
   fun labels_forEqualizerAndDetails() {
-    assertEquals("60 Hz", frequencyLabel(60))
-    assertEquals("3,6 kHz", frequencyLabel(3600))
-    assertEquals("14 kHz", frequencyLabel(14000))
-    assertEquals("+3,0 dB", decibelLabel(300))
-    assertEquals("0,0 dB", decibelLabel(0))
-    assertEquals("−15,0 dB", decibelLabel(-1500))
+    assertEquals("60 Hz", frequencyLabel(60, '.'))
+    assertEquals("3.6 kHz", frequencyLabel(3600, '.'))
+    assertEquals("3,6 kHz", frequencyLabel(3600, ','))
+    assertEquals("14 kHz", frequencyLabel(14000, '.'))
+    assertEquals("+3.0 dB", decibelLabel(300, '.'))
+    assertEquals("+3,0 dB", decibelLabel(300, ','))
+    assertEquals("0.0 dB", decibelLabel(0, '.'))
+    assertEquals("−15.0 dB", decibelLabel(-1500, '.'))
     assertEquals(256L, bitrateKbps(3_648_000, 114_000))
     assertNull(bitrateKbps(0, 114_000))
   }
@@ -353,7 +355,7 @@ private val SAMPLE =
 
 private class FakeSongRepository(private val fail: Boolean = false) : SongRepository {
   override suspend fun loadSongs(): List<Song> {
-    if (fail) throw IllegalStateException("sin acceso")
+    if (fail) throw IllegalStateException("no access")
     return SAMPLE
   }
 }
@@ -399,7 +401,7 @@ private class FakePlayback : PlaybackController {
   override fun release() {}
 }
 
-/** Listas en memoria con las mismas reglas que la base real. */
+/** In-memory playlists with the same rules as the real database. */
 private class FakePlaylists : PlaylistRepository {
   private val favorites = mutableListOf<String>()
   private val lists = LinkedHashMap<Long, Pair<String, MutableList<String>>>()
@@ -442,7 +444,7 @@ private class FakePlaylists : PlaylistRepository {
   }
 }
 
-/** Datos por canción en memoria, con las mismas reglas que la base real. */
+/** In-memory per-song data, with the same rules as the real database. */
 private class FakeMetadata : MetadataRepository {
   val saved = HashMap<String, MutableMap<String, String>>()
 
@@ -460,14 +462,14 @@ private class FakeMetadata : MetadataRepository {
   }
 }
 
-/** Carátulas en memoria: cada importación crea un "archivo" nuevo, como la real. */
+/** In-memory covers: each import creates a new "file", like the real one. */
 private class FakeCovers(private val isReadable: Boolean = true) : CoverStore {
   val files = mutableSetOf<String>()
   private var count = 0
 
   override suspend fun importCover(imageUri: String): String? {
     if (!isReadable) return null
-    return "caratula_${++count}.jpg".also { files += it }
+    return "cover_${++count}.jpg".also { files += it }
   }
 
   override suspend fun sweep(inUse: Set<String>) {

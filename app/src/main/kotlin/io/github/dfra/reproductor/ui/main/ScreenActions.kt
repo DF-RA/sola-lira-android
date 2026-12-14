@@ -3,9 +3,9 @@ package io.github.dfra.reproductor.ui.main
 import io.github.dfra.reproductor.data.Song
 import io.github.dfra.reproductor.playback.QueueEntry
 
-/** Todo lo que las pantallas pueden pedir. Los valores por defecto no hacen nada (vistas previas y pruebas). */
+/** Everything the screens can ask for. The default values do nothing (previews and tests). */
 internal class ScreenActions(
-  // Navegación
+  // Navigation
   val onGroupClick: (String) -> Unit = {},
   val onTabSelected: (LibraryTab) -> Unit = {},
   val onQueryChange: (String) -> Unit = {},
@@ -14,7 +14,7 @@ internal class ScreenActions(
   val onOpenOverlay: (Overlay) -> Unit = {},
   val onGoToAlbum: (Song) -> Unit = {},
   val onGoToArtist: (Song) -> Unit = {},
-  // Reproducción
+  // Playback
   val onSongClick: (Song, List<Song>) -> Unit = { _, _ -> },
   val onShuffleAll: (List<Song>) -> Unit = {},
   val onPlayNext: (Song) -> Unit = {},
@@ -24,20 +24,20 @@ internal class ScreenActions(
   val onSeek: (Long) -> Unit = {},
   val onToggleShuffle: () -> Unit = {},
   val onCycleRepeat: () -> Unit = {},
-  /** Posición dentro de la pista actual, leída en el momento. */
+  /** Position within the current track, read on the spot. */
   val positionMs: () -> Long = { 0 },
-  // Cola
+  // Queue
   val queueSnapshot: () -> List<QueueEntry> = { emptyList() },
   val onPlayQueueItem: (Int) -> Unit = {},
   val onRemoveFromQueue: (Int) -> Unit = {},
   val onMoveInQueue: (Int, Int) -> Unit = { _, _ -> },
-  // Ecualizador y temporizador
+  // Equalizer and timer
   val onEqualizerEnabled: (Boolean) -> Unit = {},
   val onBandLevel: (Int, Int) -> Unit = { _, _ -> },
   val onEqualizerPreset: (Int) -> Unit = {},
   val onStartSleepTimer: (Int) -> Unit = {},
   val onCancelSleepTimer: () -> Unit = {},
-  // Favoritas y listas
+  // Favorites and playlists
   val onToggleFavorite: (Song) -> Unit = {},
   val onToggleFavoriteOfCurrent: () -> Unit = {},
   val onCreatePlaylist: (String, Song?) -> Unit = { _, _ -> },
@@ -46,17 +46,17 @@ internal class ScreenActions(
   val onAddToPlaylist: (Long, Song) -> Unit = { _, _ -> },
   val onRemoveFromPlaylist: (Long, Song) -> Unit = { _, _ -> },
   val onMoveInPlaylist: (Long, Song, Int) -> Unit = { _, _, _ -> },
-  // Datos guardados por canción
+  // Data stored per song
   val onSetGenre: (List<Song>, String) -> Unit = { _, _ -> },
   val onEditTags: (Song, TagEdit) -> Unit = { _, _ -> },
   val onHide: (List<Song>) -> Unit = {},
-  /** Abre el selector de fotos para elegir la carátula de esas canciones (un álbum). */
+  /** Opens the photo picker to choose the cover of those songs (an album). */
   val onPickCover: (List<Song>) -> Unit = {},
   val onRemoveCover: (List<Song>) -> Unit = {},
   val onUnhide: (Song) -> Unit = {},
-  // Archivos
+  // Files
   val onShare: (Song) -> Unit = {},
-  /** Pide al sistema borrar el archivo; Android muestra su propia confirmación. */
+  /** Asks the system to delete the file; Android shows its own confirmation. */
   val onDeleteFile: (Song) -> Unit = {},
   val onRescan: () -> Unit = {},
 )

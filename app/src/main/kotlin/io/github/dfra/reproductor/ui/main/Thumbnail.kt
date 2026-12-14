@@ -34,8 +34,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * Carátulas pequeñas ya leídas, por álbum. Tiene un tope de memoria fijo: al llenarse descarta las
- * que hace más tiempo no se usan. También recuerda los álbumes sin carátula para no volver a pedirla.
+ * Small covers already read, by album. It has a fixed memory cap: when full it evicts the least
+ * recently used ones. It also remembers the albums without a cover so it is not requested again.
  */
 internal object ArtCache {
   private const val MAX_BYTES = 12 * 1024 * 1024
@@ -58,26 +58,26 @@ internal object ArtCache {
     withoutArt += albumId
   }
 
-  /** Tras volver a escanear, una carátula que faltaba puede haber aparecido. */
+  /** After a rescan, a cover that was missing may have appeared. */
   fun forgetMissing() = withoutArt.clear()
 }
 
-/** Pocas lecturas a la vez, para que desplazar la lista rápido no sature el disco. */
+/** Few reads at a time, so scrolling the list fast does not overload the disk. */
 private val artDispatcher = Dispatchers.IO.limitedParallelism(2)
 
 private const val THUMBNAIL_PX = 144
 
 /**
- * Dos tonos para la carátula de reemplazo, derivados de [seed] (el álbum o el título): cada álbum
- * recibe siempre el mismo color. La claridad está limitada para que el icono blanco de encima
- * contraste al menos 3:1 en cualquier tono.
+ * Two tones for the placeholder cover, derived from [seed] (the album or the title): each album
+ * always gets the same color. Lightness is capped so the white icon on top keeps a contrast of
+ * at least 3:1 in any hue.
  */
 internal fun placeholderColors(seed: String): Pair<Color, Color> {
   val hue = ((seed.hashCode() % 360) + 360) % 360
   return Color.hsv(hue.toFloat(), 0.58f, 0.50f) to Color.hsv(((hue + 40) % 360).toFloat(), 0.68f, 0.32f)
 }
 
-/** Carátula de reemplazo: degradado propio del álbum con una nota encima. */
+/** Placeholder cover: a gradient specific to the album with a note on top. */
 @Composable
 internal fun ArtPlaceholder(seed: String, modifier: Modifier = Modifier, corner: Dp = 6.dp, iconSize: Dp = 24.dp) {
   val (start, end) = remember(seed) { placeholderColors(seed) }
@@ -95,9 +95,9 @@ internal fun ArtPlaceholder(seed: String, modifier: Modifier = Modifier, corner:
 }
 
 /**
- * Carátula de una canción o álbum, leída a [sizePx] y guardada en la caché con [cacheKey]. Sin
- * carátula (o en un teléfono anterior a Android 10) muestra un degradado propio de [seed]. Es
- * decorativa: el lector de pantalla la ignora.
+ * Cover of a song or album, read at [sizePx] and cached under [cacheKey]. With no cover (or on a
+ * phone older than Android 10) it shows a gradient specific to [seed]. It is decorative: the
+ * screen reader ignores it.
  */
 @Composable
 internal fun Art(
@@ -108,7 +108,7 @@ internal fun Art(
   modifier: Modifier = Modifier,
   corner: Dp = 6.dp,
   iconSize: Dp = 24.dp,
-  /** Carátula elegida por el usuario; si existe, manda sobre la del archivo. */
+  /** Cover chosen by the user; if present, it wins over the one in the file. */
   customCover: String? = null,
 ) {
   val context = LocalContext.current
@@ -142,11 +142,11 @@ internal fun Art(
   }
 }
 
-/** Clave de caché de una carátula elegida, a un tamaño dado; lejos de los ids de álbum reales. */
+/** Cache key of a chosen cover, at a given size; far from the real album ids. */
 private fun customCoverKey(name: String, sizePx: Int): Long =
   (1L shl 61) or ((name.hashCode().toLong() and 0xFFFFFFFFL) shl 12) or sizePx.toLong()
 
-/** Lee una carátula elegida, reducida al tamaño pedido para no gastar memoria de más. */
+/** Reads a chosen cover, scaled down to the requested size so no extra memory is spent. */
 internal fun decodeCustomCover(context: android.content.Context, name: String, sizePx: Int): Bitmap? =
   runCatching {
       val file = java.io.File(io.github.dfra.reproductor.data.coversDir(context), name)
@@ -163,8 +163,8 @@ private fun CustomArt(name: String, seed: String, sizePx: Int, modifier: Modifie
   val key = customCoverKey(name, sizePx)
   val bitmap by
     produceState(initialValue = ArtCache.get(key), key) {
-      // Al cambiar de carátula la clave cambia, pero el estado conserva la imagen anterior: hay que
-      // reasignarlo siempre, o la nueva no se cargaría hasta volver a entrar en la pantalla.
+      // When the cover changes the key changes, but the state keeps the previous image: it must
+      // always be reassigned, or the new one would not load until the screen is entered again.
       val cached = ArtCache.get(key)
       value = cached
       if (cached == null) {
@@ -186,7 +186,7 @@ private fun CustomArt(name: String, seed: String, sizePx: Int, modifier: Modifie
   }
 }
 
-/** Carátula pequeña para las filas de una lista. */
+/** Small cover for the rows of a list. */
 @Composable
 internal fun Thumbnail(songId: Long, albumId: Long, seed: String, modifier: Modifier = Modifier, customCover: String? = null) {
   Art(songId, cacheKey = albumId, seed = seed, sizePx = THUMBNAIL_PX, modifier = modifier.size(48.dp), customCover = customCover)
@@ -194,10 +194,10 @@ internal fun Thumbnail(songId: Long, albumId: Long, seed: String, modifier: Modi
 
 private const val COVER_PX = 320
 
-/** Clave de caché aparte para las carátulas medianas, lejos de los ids de álbum reales. */
+/** Separate cache key for the medium covers, far from the real album ids. */
 private const val COVER_KEY_BASE = Long.MIN_VALUE / 2
 
-/** Carátula mediana para la cuadrícula de álbumes; el tamaño lo da [modifier]. */
+/** Medium cover for the album grid; the size comes from [modifier]. */
 @Composable
 internal fun Cover(songId: Long, albumId: Long, seed: String, modifier: Modifier = Modifier, customCover: String? = null) {
   Art(
@@ -211,7 +211,7 @@ internal fun Cover(songId: Long, albumId: Long, seed: String, modifier: Modifier
     customCover = customCover,
   )
 }
-/** Icono en un recuadro del mismo tamaño que una miniatura, para que todas las filas alineen igual. */
+/** Icon in a box the same size as a thumbnail, so all the rows line up the same. */
 @Composable
 internal fun GroupIcon(icon: Int, modifier: Modifier = Modifier) {
   Surface(modifier = modifier.size(48.dp), shape = RoundedCornerShape(6.dp), color = MaterialTheme.colorScheme.secondaryContainer) {

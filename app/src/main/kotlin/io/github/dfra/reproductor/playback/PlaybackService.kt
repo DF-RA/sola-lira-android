@@ -24,8 +24,8 @@ import com.google.common.util.concurrent.ListenableFuture
 import io.github.dfra.reproductor.MainActivity
 
 /**
- * Servicio que mantiene la reproducción con la app en segundo plano. Media3 se encarga de la
- * notificación, la pantalla de bloqueo y los botones de auriculares a través de la sesión.
+ * Service that keeps playback going with the app in the background. Media3 takes care of the
+ * notification, the lock screen and the headset buttons through the session.
  */
 @OptIn(UnstableApi::class)
 class PlaybackService : MediaSessionService(), PlaybackExtras.Host {
@@ -37,7 +37,7 @@ class PlaybackService : MediaSessionService(), PlaybackExtras.Host {
     mediaSession?.player?.pause()
     PlaybackExtras.publishSleepTimer(null)
   }
-  /** Guarda la cola cuando cambia su contenido, la pista, los modos o se pausa. */
+  /** Saves the queue when its content, the track or the modes change, or when it is paused. */
   private val queueSaver =
     object : Player.Listener {
       override fun onEvents(player: Player, events: Player.Events) {
@@ -65,7 +65,7 @@ class PlaybackService : MediaSessionService(), PlaybackExtras.Host {
             .build(),
           /* handleAudioFocus= */ true,
         )
-        // Pausa al desconectar los auriculares.
+        // Pauses when the headphones are unplugged.
         .setHandleAudioBecomingNoisy(true)
         .setWakeMode(C.WAKE_MODE_LOCAL)
         .build()
@@ -73,7 +73,7 @@ class PlaybackService : MediaSessionService(), PlaybackExtras.Host {
     restoreQueue(player)
     player.addListener(queueSaver)
 
-    // El ecualizador del sistema se une a la sesión de audio del reproductor.
+    // The system equalizer is attached to the player's audio session.
     equalizerEngine = EqualizerEngine(this)
     player.audioSessionId = Util.generateAudioSessionIdV21(this)
     equalizerEngine.attach(player.audioSessionId)
@@ -89,13 +89,13 @@ class PlaybackService : MediaSessionService(), PlaybackExtras.Host {
     mediaSession =
       MediaSession.Builder(this, player)
         .setSessionActivity(openApp)
-        // La notificación y la pantalla de bloqueo muestran la carátula elegida, si la hay.
+        // The notification and the lock screen show the chosen cover, if there is one.
         .setBitmapLoader(CoverBitmapLoader(CacheBitmapLoader(DataSourceBitmapLoader(this))))
         .setCallback(SessionCallback())
         .build()
   }
 
-  /** Deja la última cola lista y en pausa, en la pista y el punto donde quedó. */
+  /** Leaves the last queue ready and paused, at the track and position where it stopped. */
   private fun restoreQueue(player: Player) {
     val saved = queueStore.load() ?: return
     player.setMediaItems(saved.entries.map { it.toMediaItem() }, saved.index, saved.positionMs)
@@ -106,14 +106,14 @@ class PlaybackService : MediaSessionService(), PlaybackExtras.Host {
 
   private fun saveQueue() {
     val player = mediaSession?.player ?: return
-    // Una cola vacía no pisa la guardada: así sobrevive a un arranque en que nada sonó.
+    // An empty queue does not overwrite the saved one: that way it survives a start where nothing played.
     player.snapshotQueue()?.let(queueStore::save)
   }
 
   override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? =
     mediaSession
 
-  /** Deslizar la app para cerrarla pausa la música y detiene el servicio: cerrar es cerrar. */
+  /** Swiping the app away pauses the music and stops the service: closing means closing. */
   override fun onTaskRemoved(rootIntent: Intent?) {
     mediaSession?.player?.pause()
     saveQueue()
@@ -126,7 +126,7 @@ class PlaybackService : MediaSessionService(), PlaybackExtras.Host {
 
   override fun useEqualizerPreset(index: Int) = equalizerEngine.usePreset(index)
 
-  /** Pausa la música a los [minutes] minutos; vuelve a empezar la cuenta si ya había un temporizador. */
+  /** Pauses the music after [minutes] minutes; restarts the countdown if there was already a timer. */
   override fun startSleepTimer(minutes: Int) {
     handler.removeCallbacks(sleepTimerEnd)
     val delayMs = minutes.coerceAtLeast(1) * 60_000L
@@ -154,7 +154,7 @@ class PlaybackService : MediaSessionService(), PlaybackExtras.Host {
     super.onDestroy()
   }
 
-  /** Reconstruye la dirección de cada pista a partir de su id, que es el id de MediaStore. */
+  /** Rebuilds the address of each track from its id, which is the MediaStore id. */
   private class SessionCallback : MediaSession.Callback {
     override fun onAddMediaItems(
       mediaSession: MediaSession,

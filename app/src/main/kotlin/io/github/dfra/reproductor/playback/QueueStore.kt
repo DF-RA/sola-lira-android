@@ -10,21 +10,21 @@ import io.github.dfra.reproductor.data.Song
 import org.json.JSONArray
 import org.json.JSONObject
 
-// Perezoso: así leer y escribir la cola no depende de clases de Android y se puede probar en el PC.
+// Lazy: that way reading and writing the queue does not depend on Android classes and can be tested on the PC.
 private val albumArtBase: Uri by lazy { Uri.parse("content://media/external/audio/albumart") }
 
-/** Lo mínimo de una pista para volver a armar la cola sin leer la biblioteca. */
+/** The minimum of a track needed to rebuild the queue without reading the library. */
 data class QueueEntry(
   val id: Long,
   val title: String,
   val artist: String?,
   val album: String?,
   val albumId: Long,
-  /** Ruta de la carátula elegida por el usuario para su álbum; null si usa la del archivo. */
+  /** Path of the cover chosen by the user for its album; null if it uses the one in the file. */
   val coverPath: String? = null,
 )
 
-/** La cola tal como quedó: qué pistas, cuál sonaba, por dónde iba y con qué modos. */
+/** The queue as it was left: which tracks, which one was playing, where it was and in which modes. */
 data class SavedQueue(
   val entries: List<QueueEntry>,
   val index: Int,
@@ -33,7 +33,7 @@ data class SavedQueue(
   val repeatMode: RepeatMode,
 )
 
-/** [coversDir] es la carpeta donde la app guarda las carátulas elegidas. */
+/** [coversDir] is the folder where the app stores the chosen covers. */
 internal fun Song.toMediaItem(coversDir: java.io.File): MediaItem =
   QueueEntry(id, title, artist, album, albumId, customCover?.let { java.io.File(coversDir, it).path }).toMediaItem()
 
@@ -46,13 +46,13 @@ internal fun QueueEntry.toMediaItem(): MediaItem =
         .setTitle(title)
         .setArtist(artist)
         .setAlbumTitle(album)
-        // Con carátula elegida, la dirección de la imagen cambia: así el reproductor nota el cambio y
-        // vuelve a pintar la notificación. (Los extras solos no cuentan como cambio.)
+        // With a chosen cover, the image address changes: that way the player notices the change and
+        // redraws the notification. (Extras alone do not count as a change.)
         .setArtworkUri(
           if (coverPath != null) Uri.fromFile(java.io.File(coverPath))
           else ContentUris.withAppendedId(albumArtBase, albumId)
         )
-        // El id del álbum viaja en los extras para poder guardar la cola desde el servicio.
+        // The album id travels in the extras so the queue can be saved from the service.
         .setExtras(
           android.os.Bundle().apply {
             putLong(EXTRA_ALBUM_ID, albumId)
@@ -65,7 +65,7 @@ internal fun QueueEntry.toMediaItem(): MediaItem =
 
 private const val EXTRA_ALBUM_ID = "albumId"
 
-/** Extra con la ruta de la carátula elegida; lo lee el servicio para pintar la notificación. */
+/** Extra with the path of the chosen cover; the service reads it to draw the notification. */
 internal const val EXTRA_COVER_PATH = "coverPath"
 
 internal fun MediaItem.toQueueEntry(): QueueEntry? {
@@ -80,7 +80,7 @@ internal fun MediaItem.toQueueEntry(): QueueEntry? {
   )
 }
 
-/** La cola actual del reproductor, o null si está vacía. */
+/** The player's current queue, or null if it is empty. */
 internal fun Player.snapshotQueue(): SavedQueue? {
   val entries = (0 until mediaItemCount).mapNotNull { getMediaItemAt(it).toQueueEntry() }
   if (entries.isEmpty() || entries.size != mediaItemCount) return null
@@ -117,7 +117,7 @@ internal fun SavedQueue.toJson(): String =
     )
     .toString()
 
-/** Lee una cola guardada; null si el texto no sirve o la cola está vacía. */
+/** Reads a saved queue; null if the text is unusable or the queue is empty. */
 internal fun savedQueueFromJson(text: String): SavedQueue? =
   runCatching {
       val root = JSONObject(text)
@@ -145,9 +145,9 @@ internal fun savedQueueFromJson(text: String): SavedQueue? =
     }
     .getOrNull()
 
-/** Guarda la última cola en las preferencias de la app para retomarla al volver a abrir. */
+/** Saves the last queue in the app preferences to resume it when the app is reopened. */
 class QueueStore(context: Context) {
-  private val prefs = context.applicationContext.getSharedPreferences("cola", Context.MODE_PRIVATE)
+  private val prefs = context.applicationContext.getSharedPreferences("queue", Context.MODE_PRIVATE)
 
   fun save(queue: SavedQueue?) {
     prefs.edit().apply { if (queue == null) remove(KEY) else putString(KEY, queue.toJson()) }.apply()
@@ -156,6 +156,6 @@ class QueueStore(context: Context) {
   fun load(): SavedQueue? = prefs.getString(KEY, null)?.let(::savedQueueFromJson)
 
   private companion object {
-    const val KEY = "ultima"
+    const val KEY = "last"
   }
 }

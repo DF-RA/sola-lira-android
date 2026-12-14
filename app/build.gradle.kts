@@ -1,6 +1,6 @@
 import java.util.Properties
 
-// Datos de la firma: están en keystore.properties, que no se sube al repositorio.
+// Signing data: it lives in keystore.properties, which is not committed to the repository.
 val keystoreProps =
   Properties().apply {
     val file = rootProject.file("keystore.properties")
@@ -21,7 +21,7 @@ android {
     minSdk = 26
     targetSdk = 36
     versionCode = 1
-    // Formato x.y.z: z para arreglos y cambios muy pequeños, y para funciones nuevas, x para cambios que rompen.
+    // Format x.y.z: z for fixes and very small changes, y for new features, x for breaking changes.
     versionName = "1.0.0"
   }
 
@@ -38,7 +38,7 @@ android {
 
   buildTypes {
     release {
-      // Sin keystore.properties la versión release sale sin firmar, como antes.
+      // Without keystore.properties the release build comes out unsigned, as before.
       if (keystoreProps.containsKey("storeFile")) signingConfig = signingConfigs.getByName("release")
       isMinifyEnabled = true
       isShrinkResources = true
@@ -94,9 +94,9 @@ dependencies {
   // Local tests: jUnit, coroutines, Android runner
   testImplementation(libs.junit)
   testImplementation(libs.kotlinx.coroutines.test)
-  // org.json real: el de Android en pruebas locales es un cascarón vacío.
+  // Real org.json: the Android one is an empty shell in local tests.
   testImplementation("org.json:json:20240303")
-  // Solo en pruebas: calcula las paletas de Material 3 que luego quedan fijas en Palettes.kt.
+  // Tests only: computes the Material 3 palettes that are then fixed in Palettes.kt.
   testImplementation("com.materialkolor:material-color-utilities:6.1.0")
 
   // Instrumented tests: jUnit rules and runners
@@ -105,7 +105,7 @@ dependencies {
   androidTestImplementation(libs.androidx.test.runner)
   androidTestImplementation(libs.androidx.test.espresso.core)
 
-  // Reproducción de audio
+  // Audio playback
   implementation(libs.androidx.media3.exoplayer)
   implementation(libs.androidx.media3.session)
 

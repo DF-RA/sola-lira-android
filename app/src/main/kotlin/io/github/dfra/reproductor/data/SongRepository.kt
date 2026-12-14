@@ -10,13 +10,13 @@ interface SongRepository {
   suspend fun loadSongs(): List<Song>
 }
 
-/** Lee la música del índice del sistema (MediaStore). Requiere el permiso de lectura de audio. */
+/** Reads the music from the system index (MediaStore). Requires the audio read permission. */
 class MediaStoreSongRepository(private val contentResolver: ContentResolver) : SongRepository {
 
   override suspend fun loadSongs(): List<Song> =
     withContext(Dispatchers.IO) {
       val hasRelativePath = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
-      // El índice entrega el género como columna desde Android 11.
+      // The index delivers the genre as a column since Android 11.
       val hasGenre = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
       val collection =
         if (hasRelativePath) {
@@ -24,7 +24,7 @@ class MediaStoreSongRepository(private val contentResolver: ContentResolver) : S
         } else {
           MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
         }
-      // Desde Android 10 el índice da la carpeta; antes solo la ruta completa del archivo.
+      // Since Android 10 the index gives the folder; before that, only the full file path.
       @Suppress("DEPRECATION")
       val pathColumn =
         if (hasRelativePath) MediaStore.Audio.Media.RELATIVE_PATH else MediaStore.Audio.Media.DATA
@@ -87,7 +87,7 @@ class MediaStoreSongRepository(private val contentResolver: ContentResolver) : S
       songs
     }
 
-  /** MediaStore usa el texto `<unknown>` cuando el archivo no trae la etiqueta. */
+  /** MediaStore uses the text `<unknown>` when the file does not carry the tag. */
   private fun String?.knownOrNull(): String? =
     this?.takeUnless { it.isBlank() || it == MediaStore.UNKNOWN_STRING }
 }

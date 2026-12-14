@@ -1,36 +1,36 @@
 package io.github.dfra.reproductor.data
 
-/** Campos que la app puede guardar por canción, encima de lo que trae el archivo. */
+/** Fields the app can store per song, on top of what the file carries. */
 object MetaField {
   const val TITLE = "title"
   const val ARTIST = "artist"
   const val ALBUM = "album"
   const val GENRE = "genre"
 
-  /** Nombre del archivo de la carátula elegida por el usuario (ver CoverStore). */
+  /** File name of the cover chosen by the user (see CoverStore). */
   const val COVER = "cover"
 
-  /** "1" cuando la canción está oculta de la biblioteca. */
+  /** "1" when the song is hidden from the library. */
   const val HIDDEN = "hidden"
 }
 
-/** Lo guardado por la app para cada canción: ruta del archivo → campo → valor. */
+/** What the app stores for each song: file path → field → value. */
 data class MetadataData(val byPath: Map<String, Map<String, String>> = emptyMap()) {
   fun isHidden(path: String): Boolean = byPath[path]?.get(MetaField.HIDDEN) == "1"
 }
 
 /**
- * Registro general de datos por canción. Nunca toca los archivos de música: lo que se edita vive
- * solo en la app. Admite campos nuevos sin cambiar la tabla.
+ * General store of per-song data. It never touches the music files: whatever is edited lives
+ * only in the app. Accepts new fields without changing the table.
  */
 interface MetadataRepository {
   suspend fun loadMetadata(): MetadataData
 
-  /** Guarda [value] en [field] para cada ruta; null borra lo guardado y vuelve al dato del archivo. */
+  /** Stores [value] in [field] for each path; null deletes what was stored and falls back to the file's value. */
   suspend fun setField(paths: Collection<String>, field: String, value: String?)
 }
 
-/** Canciones visibles con lo editado ya aplicado, y aparte las ocultas. */
+/** Visible songs with the edits already applied, and the hidden ones apart. */
 data class AppliedMetadata(val visible: List<Song>, val hidden: List<Song>)
 
 fun applyMetadata(songs: List<Song>, data: MetadataData): AppliedMetadata {
@@ -56,8 +56,8 @@ fun applyMetadata(songs: List<Song>, data: MetadataData): AppliedMetadata {
 }
 
 /**
- * Qué guardar cuando el usuario escribe [typed] en un campo cuyo valor en el archivo es [fromFile]:
- * nada (null) si lo dejó vacío o igual al archivo, y el texto limpio en otro caso.
+ * What to store when the user types [typed] in a field whose value in the file is [fromFile]:
+ * nothing (null) if left empty or equal to the file, and the trimmed text otherwise.
  */
 fun overrideFor(typed: String, fromFile: String?): String? {
   val clean = typed.trim()

@@ -13,8 +13,8 @@ import java.io.File
 import java.util.concurrent.Executors
 
 /**
- * Imagen que la sesión entrega al sistema para la notificación y la pantalla de bloqueo. Si la
- * pista trae una carátula elegida por el usuario, se usa esa; si no, lo de siempre (la del archivo).
+ * Image the session hands to the system for the notification and the lock screen. If the track
+ * carries a cover chosen by the user, that one is used; otherwise, the usual one (from the file).
  */
 @OptIn(UnstableApi::class)
 internal class CoverBitmapLoader(private val fallback: BitmapLoader) : BitmapLoader {
@@ -30,7 +30,7 @@ internal class CoverBitmapLoader(private val fallback: BitmapLoader) : BitmapLoa
     val path = metadata.extras?.getString(EXTRA_COVER_PATH)
     if (path != null && File(path).exists()) {
       return Futures.submit<Bitmap>(
-        { BitmapFactory.decodeFile(path) ?: throw IllegalStateException("No se pudo leer la carátula elegida") },
+        { BitmapFactory.decodeFile(path) ?: throw IllegalStateException("Could not read the chosen cover") },
         executor,
       )
     }

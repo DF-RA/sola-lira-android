@@ -19,7 +19,7 @@ class MainActivity : ComponentActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
 
-    // El diseño está pensado para pantallas altas: en teléfonos la app no gira. Las tabletas sí.
+    // The layout is designed for tall screens: on phones the app does not rotate. Tablets do.
     if (resources.configuration.smallestScreenWidthDp < 600) {
       requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
     }

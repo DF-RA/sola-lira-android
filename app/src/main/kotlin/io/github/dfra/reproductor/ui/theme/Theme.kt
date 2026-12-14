@@ -31,7 +31,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-/** Los temas de color que el usuario puede elegir. El primero es el de fábrica. */
+/** The color themes the user can choose. The first one is the default. */
 enum class AppPalette {
   VIOLET,
   CORAL,
@@ -39,14 +39,14 @@ enum class AppPalette {
   OCEAN,
   AMBER;
 
-  /** Color base del tema, para mostrarlo como muestra. */
+  /** Seed color of the theme, to show it as a swatch. */
   val seed: Color
     get() = Color(PALETTE_SEEDS.getValue(name))
 }
 
 /**
- * Colores de [palette] en claro u oscuro. [contrastLevel] es 0 (normal), 1 (medio) o 2 (alto);
- * los tres salen del mismo color base con el algoritmo de Material 3 (ver PaletteGeneratorTest).
+ * Colors of [palette] in light or dark. [contrastLevel] is 0 (normal), 1 (medium) or 2 (high);
+ * all three come from the same seed color with the Material 3 algorithm (see PaletteGeneratorTest).
  */
 internal fun paletteScheme(palette: AppPalette, isDark: Boolean, contrastLevel: Int): ColorScheme {
   val c = PALETTE_COLORS.getValue("${palette.name}_${if (isDark) "D" else "L"}_${contrastLevel.coerceIn(0, 2)}")
@@ -130,8 +130,8 @@ internal fun paletteScheme(palette: AppPalette, isDark: Boolean, contrastLevel: 
 }
 
 /**
- * Nivel de contraste que el usuario pidió en los ajustes de accesibilidad del sistema (existe
- * desde Android 14): 0 normal, 1 medio, 2 alto. En versiones anteriores siempre es 0.
+ * Contrast level the user asked for in the system accessibility settings (available since
+ * Android 14): 0 normal, 1 medium, 2 high. On earlier versions it is always 0.
  */
 internal fun systemContrastLevel(context: Context): Int {
   if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return 0
@@ -143,10 +143,10 @@ internal fun systemContrastLevel(context: Context): Int {
   }
 }
 
-/** El tema elegido por el usuario, guardado entre sesiones. */
+/** The theme chosen by the user, kept between sessions. */
 object ThemeSettings {
-  private const val PREFS = "ajustes"
-  private const val KEY = "tema"
+  private const val PREFS = "settings"
+  private const val KEY = "theme"
 
   private val _palette = MutableStateFlow(AppPalette.entries.first())
   val palette: StateFlow<AppPalette> = _palette.asStateFlow()

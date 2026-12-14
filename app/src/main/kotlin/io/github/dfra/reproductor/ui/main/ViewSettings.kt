@@ -5,44 +5,44 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-/** Dónde va la navegación principal de la biblioteca. */
+/** Where the main navigation of the library goes. */
 enum class NavStyle {
-  /** Barra abajo, al alcance del pulgar: lo que recomienda la guía de Android para 3 a 5 destinos. */
+  /** Bar at the bottom, within thumb reach: what the Android guidelines recommend for 3 to 5 destinations. */
   BOTTOM_BAR,
-  /** Pestañas arriba, todas a la vista. */
+  /** Tabs at the top, all in view. */
   TABS,
 }
 
 enum class ListDensity {
-  /** Dos líneas con carátula. */
+  /** Two lines with cover. */
   COMFORTABLE,
-  /** Una línea sin carátula: caben más canciones por pantalla. */
+  /** One line without cover: more songs fit per screen. */
   COMPACT,
 }
 
 enum class AlbumView {
-  /** Mosaico de carátulas: la imagen es lo que distingue a un álbum. */
+  /** Grid of covers: the image is what tells an album apart. */
   GRID,
   LIST,
 }
 
-/** Cuándo se ve el nombre de cada apartado en la barra inferior. */
+/** When the name of each section is shown in the bottom bar. */
 enum class NavLabels {
-  /** Solo el del apartado en que estás: nombres legibles sin apretar la barra. */
+  /** Only that of the section you are in: readable names without crowding the bar. */
   SELECTED,
   ALWAYS,
   NONE,
 }
 
-/** Cuándo se despliega el menú de vistas del apartado de música. */
+/** When the views menu of the music section opens. */
 enum class MusicMenu {
-  /** Siempre que se toca el apartado: el menú enseña por sí solo que existe. */
+  /** Whenever the section is tapped: the menu shows by itself that it exists. */
   ON_TAP,
-  /** Solo al tocarlo estando ya dentro: volver desde otro apartado cuesta un toque. */
+  /** Only when tapped while already in it: coming back from another section takes one tap. */
   ON_SECOND_TAP,
 }
 
-/** Cómo quiere el usuario ver la biblioteca. */
+/** How the user wants to see the library. */
 data class ViewOptions(
   val nav: NavStyle = NavStyle.BOTTOM_BAR,
   val density: ListDensity = ListDensity.COMFORTABLE,
@@ -51,9 +51,9 @@ data class ViewOptions(
   val musicMenu: MusicMenu = MusicMenu.ON_TAP,
 )
 
-/** Las opciones de vista elegidas, guardadas entre sesiones. */
+/** The chosen view options, kept between sessions. */
 object ViewSettings {
-  private const val PREFS = "ajustes"
+  private const val PREFS = "settings"
 
   private val _options = MutableStateFlow(ViewOptions())
   val options: StateFlow<ViewOptions> = _options.asStateFlow()
@@ -66,11 +66,11 @@ object ViewSettings {
     val defaults = ViewOptions()
     _options.value =
       ViewOptions(
-        nav = read(prefs.getString("vista_nav", null), defaults.nav),
-        density = read(prefs.getString("vista_densidad", null), defaults.density),
-        albums = read(prefs.getString("vista_albumes", null), defaults.albums),
-        navLabels = read(prefs.getString("vista_nombres", null), defaults.navLabels),
-        musicMenu = read(prefs.getString("vista_menu_musica", null), defaults.musicMenu),
+        nav = read(prefs.getString("view_nav", null), defaults.nav),
+        density = read(prefs.getString("view_density", null), defaults.density),
+        albums = read(prefs.getString("view_albums", null), defaults.albums),
+        navLabels = read(prefs.getString("view_labels", null), defaults.navLabels),
+        musicMenu = read(prefs.getString("view_music_menu", null), defaults.musicMenu),
       )
   }
 
@@ -78,11 +78,11 @@ object ViewSettings {
     _options.value = options
     context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
       .edit()
-      .putString("vista_nav", options.nav.name)
-      .putString("vista_densidad", options.density.name)
-      .putString("vista_albumes", options.albums.name)
-      .putString("vista_nombres", options.navLabels.name)
-      .putString("vista_menu_musica", options.musicMenu.name)
+      .putString("view_nav", options.nav.name)
+      .putString("view_density", options.density.name)
+      .putString("view_albums", options.albums.name)
+      .putString("view_labels", options.navLabels.name)
+      .putString("view_music_menu", options.musicMenu.name)
       .apply()
   }
 }

@@ -118,10 +118,10 @@ import io.github.dfra.reproductor.playback.songUri
 import io.github.dfra.reproductor.ui.theme.ReproductorTheme
 import kotlinx.coroutines.delay
 
-/** A partir de esta escala de letra del sistema, las filas pasan a dos líneas en vez de cortar el texto. */
+/** From this system font scale on, rows switch to two lines instead of truncating the text. */
 internal const val LARGE_TEXT_SCALE = 1.3f
 
-/** Permiso para leer audio: cambió de nombre en Android 13. */
+/** Permission to read audio: it was renamed in Android 13. */
 private val audioPermission: String =
   if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
     Manifest.permission.READ_MEDIA_AUDIO
@@ -129,7 +129,7 @@ private val audioPermission: String =
     Manifest.permission.READ_EXTERNAL_STORAGE
   }
 
-/** Abre el menú de compartir de Android con el archivo de la canción. */
+/** Opens the Android share sheet with the song file. */
 private fun shareSong(context: Context, song: Song) {
   val send =
     Intent(Intent.ACTION_SEND)
@@ -140,8 +140,8 @@ private fun shareSong(context: Context, song: Song) {
 }
 
 /**
- * Pide al sistema que vuelva a indexar las carpetas de música y descargas, y avisa al terminar.
- * Sirve para que aparezcan archivos recién copiados.
+ * Asks the system to reindex the music and downloads folders, and reports when it is done.
+ * It makes freshly copied files show up.
  */
 private fun rescanMedia(context: Context, onDone: () -> Unit) {
   val folders =
@@ -191,7 +191,7 @@ fun MainScreen(
       if (granted) viewModel.loadSongs()
     }
 
-  // Selector de fotos del sistema: no necesita permisos. Recuerda para qué álbum se abrió.
+  // System photo picker: it needs no permissions. Remembers which album it was opened for.
   var coverTarget by remember { mutableStateOf<List<Song>>(emptyList()) }
   val coverPicker =
     rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
@@ -199,7 +199,7 @@ fun MainScreen(
       coverTarget = emptyList()
     }
 
-  // El sistema muestra su propia confirmación antes de borrar un archivo.
+  // The system shows its own confirmation before deleting a file.
   val deleteLauncher =
     rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
       if (result.resultCode == Activity.RESULT_OK) viewModel.loadSongs()
@@ -317,7 +317,7 @@ internal fun MainScreen(
   var dialog by remember { mutableStateOf<LibraryDialog?>(null) }
   val favorites = remember(playlists.favorites) { playlists.favorites.toSet() }
   val focusManager = LocalFocusManager.current
-  // Carátula elegida para la canción que suena, si su álbum tiene una.
+  // Cover chosen for the song that is playing, if its album has one.
   val currentCover =
     remember(library, playbackState.currentSongId) {
       library?.songs?.firstOrNull { it.id == playbackState.currentSongId }?.customCover
@@ -360,7 +360,7 @@ internal fun MainScreen(
               if (openGroup == null) stringResource(R.string.library_title) else groupTitle(openGroup),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            // Encabezado: el lector de pantalla puede saltar directo a él.
+            // Heading: the screen reader can jump straight to it.
             modifier = Modifier.semantics { heading() },
           )
         },
@@ -389,7 +389,7 @@ internal fun MainScreen(
       )
     },
     bottomBar = {
-      // La barra de apartados va abajo del todo; la canción actual, justo encima.
+      // The section bar goes at the very bottom; the current song, right above it.
       val showNavigation = view.nav == NavStyle.BOTTOM_BAR && library != null
       Column {
         if (playbackState.currentSongId != null) {
@@ -442,7 +442,7 @@ internal fun MainScreen(
       actions = actions,
       onDialog = { next ->
         dialog = next
-        // Al cerrarse un diálogo el foco caía en el buscador y abría el teclado.
+        // When a dialog closed, focus landed on the search field and opened the keyboard.
         if (next == null) focusManager.clearFocus()
       },
     )
@@ -462,7 +462,7 @@ private fun MenuItem(label: Int, enabled: Boolean = true, onClick: () -> Unit) {
   DropdownMenuItem(text = { Text(stringResource(label)) }, enabled = enabled, onClick = onClick)
 }
 
-/** Menú de la barra superior en la biblioteca. */
+/** Top bar menu in the library. */
 @Composable
 private fun LibraryMenu(
   library: Library,
@@ -481,7 +481,7 @@ private fun LibraryMenu(
   MenuItem(R.string.theme) { close(); onDialog(LibraryDialog.Theme) }
 }
 
-/** Acciones sobre todas las canciones de un grupo: mezclar, asignar género, ocultar. */
+/** Actions on all the songs of a group: shuffle, set genre, hide. */
 @Composable
 private fun GroupMenu(group: SongGroup, actions: ScreenActions, close: () -> Unit, onDialog: (LibraryDialog) -> Unit) {
   if (group.songs.isEmpty()) return
@@ -498,17 +498,17 @@ private fun GroupMenu(group: SongGroup, actions: ScreenActions, close: () -> Uni
   }
 }
 
-/** Lo que cada fila de canción necesita saber del contexto en que se muestra. */
+/** What each song row needs to know about the context it is shown in. */
 internal class SongRows(
   val currentSongId: Long?,
   val favorites: Set<String>,
-  /** Clave del grupo abierto, si las filas pertenecen a uno; cambia las opciones del menú. */
+  /** Key of the open group, if the rows belong to one; it changes the menu options. */
   val groupKey: String?,
   val density: ListDensity,
   val actions: ScreenActions,
   val onDialog: (LibraryDialog) -> Unit,
 ) {
-  /** Las mismas filas, mostradas dentro del grupo [key]. */
+  /** The same rows, shown inside the group [key]. */
   fun inGroup(key: String) = SongRows(currentSongId, favorites, key, density, actions, onDialog)
 }
 
@@ -566,7 +566,7 @@ private fun LibraryContent(
     }
 
     if (view.nav == NavStyle.TABS) {
-      // Desplazable: cada pestaña mide lo que su texto, así ninguno se corta en pantallas angostas.
+      // Scrollable: each tab is as wide as its text, so none is cut off on narrow screens.
       PrimaryScrollableTabRow(selectedTabIndex = browsing.tab.ordinal, edgePadding = 8.dp) {
         LibraryTab.entries.forEach { tab -> LibraryTabItem(tab, browsing.tab, actions) }
       }
@@ -602,7 +602,7 @@ private fun LibraryTabItem(tab: LibraryTab, current: LibraryTab, actions: Screen
     selected = tab == current,
     onClick = { actions.onTabSelected(tab) },
     text = { Text(stringResource(tab.labelRes), maxLines = 1) },
-    // La pestaña activa se distingue por color y por la línea; las demás van en tono neutro.
+    // The active tab stands out by color and by the line; the others use a neutral tone.
     unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
   )
 }
@@ -620,9 +620,9 @@ private val LibraryTab.iconRes: Int
     }
 
 /**
- * Navegación principal en la parte baja de la pantalla, al alcance del pulgar. Cuatro apartados:
- * Explorar (carpetas), la música, Listas y Favoritas. El de música lleva dentro las cuatro formas
- * de verla; tocarlo estando ya en él abre hacia arriba el menú para cambiar de una a otra.
+ * Main navigation at the bottom of the screen, within thumb reach. Four sections: Explore
+ * (folders), the music, Playlists and Favorites. The music one holds the four ways of viewing
+ * it; tapping it while already in it opens, upwards, the menu to switch between them.
  */
 @Composable
 private fun LibraryNavigationBar(browsing: Browsing, labels: NavLabels, musicMenu: MusicMenu, actions: ScreenActions) {
@@ -632,7 +632,7 @@ private fun LibraryNavigationBar(browsing: Browsing, labels: NavLabels, musicMen
     NavItem(LibraryTab.FOLDERS, R.string.nav_explore, browsing.tab == LibraryTab.FOLDERS, labels) {
       actions.onTabSelected(LibraryTab.FOLDERS)
     }
-    // La música: entra a la última vista usada; si ya estás dentro, abre el menú de vistas.
+    // The music: goes to the last view used; if you are already in it, opens the views menu.
     NavItem(
       tab = browsing.musicTab,
       label = browsing.musicTab.labelRes,
@@ -642,7 +642,7 @@ private fun LibraryNavigationBar(browsing: Browsing, labels: NavLabels, musicMen
       hasMenu = true,
       menu = {
         DropdownMenu(expanded = isMusicMenuOpen, onDismissRequest = { isMusicMenuOpen = false }) {
-          // De abajo arriba, de la unidad más pequeña a la que más agrupa: canción, álbum, artista, género.
+          // Bottom to top, from the smallest unit to the one that groups the most: song, album, artist, genre.
           MUSIC_TABS.asReversed().forEach { tab ->
             DropdownMenuItem(
               text = { Text(stringResource(tab.labelRes)) },
@@ -659,7 +659,7 @@ private fun LibraryNavigationBar(browsing: Browsing, labels: NavLabels, musicMen
         }
       },
     ) {
-      // Entra a la música (a la última vista usada) y, según la opción elegida, despliega el menú de vistas.
+      // Goes to the music (to the last view used) and, depending on the chosen option, opens the views menu.
       if (!isInMusic) actions.onTabSelected(browsing.musicTab)
       if (isInMusic || musicMenu == MusicMenu.ON_TAP) isMusicMenuOpen = true
     }
@@ -672,7 +672,7 @@ private fun LibraryNavigationBar(browsing: Browsing, labels: NavLabels, musicMen
   }
 }
 
-/** Un apartado de la barra. Sin nombre visible, el icono lo conserva para el lector de pantalla. */
+/** A section of the bar. With no visible name, the icon keeps it for the screen reader. */
 @Composable
 private fun RowScope.NavItem(
   tab: LibraryTab,
@@ -680,7 +680,7 @@ private fun RowScope.NavItem(
   isSelected: Boolean,
   labels: NavLabels,
   onClickLabel: Int? = null,
-  /** Dibuja una flecha junto al icono: avisa de que este apartado despliega opciones. */
+  /** Draws an arrow next to the icon: it signals that this section opens options. */
   hasMenu: Boolean = false,
   menu: (@Composable () -> Unit)? = null,
   onClick: () -> Unit,
@@ -699,7 +699,7 @@ private fun RowScope.NavItem(
             Icon(painterResource(R.drawable.ic_expand_less), contentDescription = null, modifier = Modifier.size(18.dp))
           }
         }
-        // El menú se ancla al icono; como está abajo, se despliega hacia arriba.
+        // The menu is anchored to the icon; since it sits at the bottom, it opens upwards.
         menu?.invoke()
       }
     },
@@ -724,7 +724,7 @@ private val LibraryTab.labelRes: Int
       LibraryTab.FAVORITES -> R.string.favorites
     }
 
-/** Nombre de un grupo, con el texto que corresponde a su tipo cuando no trae uno propio. */
+/** Name of a group, with the text that matches its type when it has none of its own. */
 @Composable
 private fun groupTitle(group: SongGroup): String =
   group.title
@@ -747,7 +747,7 @@ private fun SongList(songs: List<Song>, rows: SongRows) {
   }
 }
 
-/** Duración dicha con palabras, para el lector de pantalla: "4 minutos y 15 segundos". */
+/** Duration spoken in words, for the screen reader: "4 minutes and 15 seconds". */
 @Composable
 internal fun spokenDuration(durationMs: Long): String {
   val totalSeconds = ((durationMs.coerceAtLeast(0) + 500) / 1000).toInt()
@@ -760,7 +760,7 @@ internal fun spokenDuration(durationMs: Long): String {
   )
 }
 
-/** Marca sobre la carátula de la canción que suena: un icono, para no depender solo del color del título. */
+/** Mark over the cover of the song that is playing: an icon, so it does not rely on the title color alone. */
 @Composable
 private fun NowPlayingBadge() {
   Box(
@@ -778,10 +778,10 @@ private fun SongRow(song: Song, shownSongs: List<Song>, rows: SongRows) {
   val isCurrent = song.id == rows.currentSongId
   val isFavorite = song.path in rows.favorites
   val actions = rows.actions
-  // Con letra grande el texto ocupa dos líneas y la duración baja a la segunda, en vez de cortarse.
+  // With large text the text takes two lines and the duration drops to the second one, instead of being cut off.
   val isLargeText = LocalDensity.current.fontScale >= LARGE_TEXT_SCALE
   val textLines = if (isLargeText) 2 else 1
-  // Compacta: una sola línea sin carátula. Con letra grande se ignora, para no cortar el texto.
+  // Compact: a single line without cover. With large text it is ignored, so the text is not cut off.
   val isCompact = rows.density == ListDensity.COMPACT && !isLargeText
   val duration = formatDuration(song.durationMs)
   val detailsSpoken = "$artist, $album, ${spokenDuration(song.durationMs)}"
@@ -796,7 +796,7 @@ private fun SongRow(song: Song, shownSongs: List<Song>, rows: SongRows) {
       Modifier.clickable(onClickLabel = playLabel) { actions.onSongClick(song, shownSongs) }
         .semantics {
           if (isCurrent) stateDescription = nowPlaying
-          // Acciones directas para el lector de pantalla, sin tener que buscar el menú de tres puntos.
+          // Direct actions for the screen reader, without having to find the three-dot menu.
           if (isRegularList) {
             customActions =
               listOf(
@@ -820,7 +820,7 @@ private fun SongRow(song: Song, shownSongs: List<Song>, rows: SongRows) {
     headlineContent = {
       val titleColor = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
       if (isCompact) {
-        // Todo en una línea: marcas de "sonando" y favorita, título y artista en tono secundario.
+        // Everything on one line: "playing" and favorite marks, title, and artist in a secondary tone.
         val secondary = MaterialTheme.colorScheme.onSurfaceVariant
         Row(verticalAlignment = Alignment.CenterVertically) {
           if (isCurrent) {
@@ -856,7 +856,7 @@ private fun SongRow(song: Song, shownSongs: List<Song>, rows: SongRows) {
       }
     },
     supportingContent = if (isCompact) null else ({
-      // La favorita se marca junto al artista: así no le quita ancho al título.
+      // The favorite mark goes next to the artist: that way it takes no width from the title.
       Row(verticalAlignment = Alignment.CenterVertically) {
         if (isFavorite) {
           Icon(
@@ -881,7 +881,7 @@ private fun SongRow(song: Song, shownSongs: List<Song>, rows: SongRows) {
             text = duration,
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            // Ya se dice con palabras en la línea del artista.
+            // It is already spoken in words on the artist line.
             modifier = Modifier.clearAndSetSemantics {},
           )
         }
@@ -890,7 +890,7 @@ private fun SongRow(song: Song, shownSongs: List<Song>, rows: SongRows) {
     },
   )
 }
-/** Opciones de una canción; varían según la lista en que se muestra. */
+/** Options of a song; they vary with the list it is shown in. */
 @Composable
 private fun SongMenu(song: Song, isFavorite: Boolean, rows: SongRows, close: () -> Unit) {
   val actions = rows.actions
@@ -919,7 +919,7 @@ private fun SongMenu(song: Song, isFavorite: Boolean, rows: SongRows, close: () 
   }
 }
 
-/** Botón de tres puntos con su menú; [items] recibe la función que lo cierra. */
+/** Three-dot button with its menu; [items] receives the function that closes it. */
 @Composable
 internal fun OverflowMenu(items: @Composable (close: () -> Unit) -> Unit) {
   var isOpen by remember { mutableStateOf(false) }
@@ -964,7 +964,7 @@ private fun GroupList(
   actions: ScreenActions,
   onDialog: (LibraryDialog) -> Unit,
   showArt: Boolean = false,
-  /** Icono de la fila cuando no se muestra carátula. */
+  /** Row icon when no cover is shown. */
   icon: Int? = null,
 ) {
   LazyColumn(modifier = Modifier.fillMaxSize()) {
@@ -994,12 +994,12 @@ private fun GroupList(
   }
 }
 
-/** Álbumes como mosaico de carátulas: la imagen es lo que los distingue de un vistazo. */
+/** Albums as a grid of covers: the image is what tells them apart at a glance. */
 @Composable
 private fun GroupGrid(groups: List<SongGroup>, actions: ScreenActions, onDialog: (LibraryDialog) -> Unit) {
   val openLabel = stringResource(R.string.open)
   LazyVerticalGrid(
-    // 136 dp: en una pantalla de 320 dp de ancho entran dos columnas en vez de una carátula gigante.
+    // 136 dp: a 320 dp wide screen fits two columns instead of one giant cover.
     columns = GridCells.Adaptive(minSize = 136.dp),
     modifier = Modifier.fillMaxSize(),
     contentPadding = PaddingValues(12.dp),
@@ -1064,7 +1064,7 @@ private fun PlaylistsTab(
         songCount = group.songs.size,
         onClick = { actions.onGroupClick(group.key) },
         leading = { GroupIcon(R.drawable.ic_queue_music) },
-        // Renombrar y eliminar sin tener que entrar a la lista.
+        // Rename and delete without having to open the playlist.
         menu = { close ->
           if (group.songs.isNotEmpty()) MenuItem(R.string.shuffle_group) { close(); actions.onShuffleAll(group.songs) }
           MenuItem(R.string.rename_playlist) { close(); onDialog(LibraryDialog.Rename(playlist)) }
@@ -1084,7 +1084,7 @@ private fun PlaylistsTab(
     }
   }
 }
-/** Barra inferior con la canción actual: carátula, avance y controles. Tocar el texto abre la pantalla completa. */
+/** Bottom bar with the current song: cover, progress and controls. Tapping the text opens the full screen. */
 @Composable
 private fun MiniPlayer(
   state: PlaybackState,
@@ -1104,7 +1104,7 @@ private fun MiniPlayer(
     Column(modifier = if (applyNavigationPadding) Modifier.navigationBarsPadding() else Modifier) {
       LinearProgressIndicator(
         progress = { progress },
-        // El avance ya lo anuncia la pantalla de reproducción; aquí solo es un adorno visual.
+        // Progress is already announced by the Now playing screen; here it is only a visual ornament.
         modifier = Modifier.fillMaxWidth().clearAndSetSemantics {},
         trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
         drawStopIndicator = {},
@@ -1117,7 +1117,7 @@ private fun MiniPlayer(
               .padding(vertical = 8.dp),
           verticalAlignment = Alignment.CenterVertically,
         ) {
-          // La clave negativa evita chocar con el id de un álbum real en la caché de carátulas.
+          // The negative key avoids clashing with a real album id in the cover cache.
           state.currentSongId?.let {
             Thumbnail(songId = it, albumId = -it - 1, seed = state.album ?: state.title, customCover = customCover)
           }
@@ -1137,7 +1137,7 @@ private fun MiniPlayer(
             )
           }
         }
-        // Con letra grande se deja el espacio al título; "anterior" sigue en la pantalla completa.
+        // With large text the space is left to the title; "previous" is still on the full screen.
         if (!isLargeText) {
           IconButton(onClick = actions.onPrevious) {
             Icon(painterResource(R.drawable.ic_skip_previous), stringResource(R.string.previous))
@@ -1191,8 +1191,8 @@ private fun MainScreenPreview() {
         MainScreenUiState.Success(
           Library.from(
             listOf(
-              Song(1, "Primera canción", "Artista", "Álbum", 1, 215_000, fileName = "a.mp3"),
-              Song(2, "Segunda canción", null, null, 2, 3_725_000, fileName = "b.mp3"),
+              Song(1, "First song", "Artist", "Album", 1, 215_000, fileName = "a.mp3"),
+              Song(2, "Second song", null, null, 2, 3_725_000, fileName = "b.mp3"),
             )
           )
         ),
@@ -1200,7 +1200,7 @@ private fun MainScreenPreview() {
       onRequestPermission = {},
       playlists = PlaylistData(favorites = listOf("a.mp3")),
       playbackState =
-        PlaybackState(currentSongId = 1, title = "Primera canción", artist = "Artista", isPlaying = true, hasNext = true),
+        PlaybackState(currentSongId = 1, title = "First song", artist = "Artist", isPlaying = true, hasNext = true),
     )
   }
 }

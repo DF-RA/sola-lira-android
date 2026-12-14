@@ -1,1 +1,1 @@
-# Reglas propias de R8. Vacío: bastan las reglas que traen las librerías.
+# Custom R8 rules. Empty: the rules shipped with the libraries are enough.

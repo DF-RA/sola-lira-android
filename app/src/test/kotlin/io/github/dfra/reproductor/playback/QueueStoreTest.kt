@@ -9,9 +9,9 @@ class QueueStoreTest {
     SavedQueue(
       entries =
         listOf(
-          QueueEntry(1, "Recórcholis \"entre comillas\"", "Claudio Rubio", "Recórcholis", 10),
-          QueueEntry(2, "Sin etiquetas", null, null, 0),
-          QueueEntry(3, "Con carátula elegida", "Artista", "Álbum", 5, "/data/caratulas/caratula_1.jpg"),
+          QueueEntry(1, "Recórcholis \"in quotes\"", "Claudio Rubio", "Recórcholis", 10),
+          QueueEntry(2, "Untagged", null, null, 0),
+          QueueEntry(3, "With chosen cover", "Artist", "Album", 5, "/data/covers/cover_1.jpg"),
         ),
       index = 1,
       positionMs = 73_500,
@@ -26,7 +26,7 @@ class QueueStoreTest {
 
   @Test
   fun brokenOrEmptyText_givesNoQueue() {
-    assertNull(savedQueueFromJson("esto no es json"))
+    assertNull(savedQueueFromJson("this is not json"))
     assertNull(savedQueueFromJson("{\"entries\":[]}"))
   }
 

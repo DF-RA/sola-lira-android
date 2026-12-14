@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import io.github.dfra.reproductor.R
 import io.github.dfra.reproductor.playback.EqualizerState
 import io.github.dfra.reproductor.playback.PlaybackState
+import java.text.DecimalFormatSymbols
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -74,7 +75,7 @@ private fun ExtraScaffold(title: String, subtitle: String?, onBack: () -> Unit, 
   }
 }
 
-/** La cola de reproducción: qué viene, saltar a una pista, quitar o cambiar el orden. */
+/** The playback queue: what comes next, jump to a track, remove or reorder. */
 @Composable
 internal fun QueueScreen(state: PlaybackState, actions: ScreenActions, modifier: Modifier = Modifier) {
   val entries = remember(state.queueVersion, state.queueSize) { actions.queueSnapshot() }
@@ -136,21 +137,24 @@ internal fun QueueScreen(state: PlaybackState, actions: ScreenActions, modifier:
   }
 }
 
-internal fun frequencyLabel(hz: Int): String =
+/** Decimal separator of the user's language: "3.6 kHz" in English, "3,6 kHz" in Spanish. */
+private fun localDecimalSeparator(): Char = DecimalFormatSymbols.getInstance().decimalSeparator
+
+internal fun frequencyLabel(hz: Int, decimalSeparator: Char = localDecimalSeparator()): String =
   when {
     hz < 1000 -> "$hz Hz"
     hz % 1000 < 100 -> "${hz / 1000} kHz"
-    else -> "${hz / 1000},${hz % 1000 / 100} kHz"
+    else -> "${hz / 1000}$decimalSeparator${hz % 1000 / 100} kHz"
   }
 
-internal fun decibelLabel(level: Int): String {
+internal fun decibelLabel(level: Int, decimalSeparator: Char = localDecimalSeparator()): String {
   val tenths = level / 10
   val sign = if (tenths > 0) "+" else if (tenths < 0) "−" else ""
   val abs = kotlin.math.abs(tenths)
-  return "$sign${abs / 10},${abs % 10} dB"
+  return "$sign${abs / 10}$decimalSeparator${abs % 10} dB"
 }
 
-/** Ecualizador del sistema: interruptor, preajustes y un deslizador por banda. */
+/** System equalizer: switch, presets and one slider per band. */
 @Composable
 internal fun EqualizerScreen(state: EqualizerState?, actions: ScreenActions, modifier: Modifier = Modifier) {
   ExtraScaffold(title = stringResource(R.string.equalizer), subtitle = null, onBack = actions.onBack, modifier = modifier) {
@@ -182,7 +186,7 @@ internal fun EqualizerScreen(state: EqualizerState?, actions: ScreenActions, mod
       }
       state.bands.forEachIndexed { index, band ->
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-          // Anchos mínimos, no fijos: con letra grande las etiquetas crecen en vez de cortarse.
+          // Minimum widths, not fixed ones: with large text the labels grow instead of being cut off.
           Text(
             text = frequencyLabel(band.centerHz),
             modifier = Modifier.widthIn(min = 72.dp).clearAndSetSemantics {},
@@ -193,7 +197,7 @@ internal fun EqualizerScreen(state: EqualizerState?, actions: ScreenActions, mod
             onValueChange = { actions.onBandLevel(index, it.toInt()) },
             valueRange = state.minLevel.toFloat()..state.maxLevel.toFloat(),
             enabled = state.isEnabled,
-            // El lector de pantalla dice la banda y su nivel: "60 Hz, +3,0 dB".
+            // The screen reader says the band and its level: "60 Hz, +3.0 dB".
             modifier =
               Modifier.weight(1f).semantics {
                 contentDescription = frequencyLabel(band.centerHz)

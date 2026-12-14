@@ -35,28 +35,28 @@ enum class LibraryTab {
   FAVORITES,
 }
 
-/** Formas de ver la música, de la unidad más pequeña a la que más agrupa. */
+/** Ways of viewing the music, from the smallest unit to the one that groups the most. */
 val MUSIC_TABS = listOf(LibraryTab.SONGS, LibraryTab.ALBUMS, LibraryTab.ARTISTS, LibraryTab.GENRES)
 
-/** Pantallas completas que se abren por encima de la biblioteca. */
+/** Full screens that open on top of the library. */
 enum class Overlay {
   NOW_PLAYING,
   QUEUE,
   EQUALIZER,
 }
 
-/** Por dónde anda el usuario dentro de la app. */
+/** Where the user is within the app. */
 data class Browsing(
   val tab: LibraryTab = LibraryTab.SONGS,
   val query: String = "",
-  /** Clave del álbum, artista, género, carpeta o lista abierto; null en las pestañas. */
+  /** Key of the open album, artist, genre, folder or playlist; null on the tabs. */
   val openKey: String? = null,
   val overlay: Overlay? = null,
-  /** Última forma de ver la música que se eligió: por canción, álbum, artista o género. */
+  /** Last way of viewing the music that was chosen: by song, album, artist or genre. */
   val musicTab: LibraryTab = LibraryTab.SONGS,
 )
 
-/** Lo que el usuario escribió en el editor de etiquetas. */
+/** What the user typed in the tag editor. */
 data class TagEdit(val title: String, val artist: String, val album: String, val genre: String)
 
 class MainScreenViewModel(
@@ -79,14 +79,14 @@ class MainScreenViewModel(
   val equalizer: StateFlow<EqualizerState?> = playback.equalizer
   val sleepTimerEndsAt: StateFlow<Long?> = playback.sleepTimerEndsAt
 
-  /** Las canciones tal como las entrega el teléfono, antes de aplicar lo editado en la app. */
+  /** The songs as the phone delivers them, before applying what was edited in the app. */
   private var fileSongs: List<Song> = emptyList()
   private var metadata = MetadataData()
 
   private val library: Library?
     get() = (_uiState.value as? MainScreenUiState.Success)?.library
 
-  /** Lee la música del teléfono. Se llama con el permiso ya concedido, y también para volver a escanear. */
+  /** Reads the music on the phone. Called once the permission is granted, and also to rescan. */
   fun loadSongs() {
     _uiState.value = MainScreenUiState.Loading
     viewModelScope.launch {
@@ -109,9 +109,9 @@ class MainScreenViewModel(
     return Library.from(applied.visible, applied.hidden)
   }
 
-  // --- Navegación ---
+  // --- Navigation ---
 
-  /** Cambia de apartado; si había un grupo abierto o una búsqueda, se cierran. */
+  /** Switches section; if a group was open or a search was active, they are closed. */
   fun onTabSelected(tab: LibraryTab) {
     val current = _browsing.value
     _browsing.value =
@@ -137,7 +137,7 @@ class MainScreenViewModel(
 
   fun onOpenNowPlaying() = onOpenOverlay(Overlay.NOW_PLAYING)
 
-  /** Vuelve un paso: cierra la pantalla superpuesta, luego el grupo abierto, luego la búsqueda. */
+  /** Goes back one step: closes the overlay screen, then the open group, then the search. */
   fun onBack() {
     val current = _browsing.value
     _browsing.value =
@@ -157,15 +157,15 @@ class MainScreenViewModel(
     library?.artists?.firstOrNull { group -> group.songs.any { it.id == song.id } }?.let { onGroupClick(it.key) }
   }
 
-  // --- Reproducción ---
+  // --- Playback ---
 
-  /** Toca la canción elegida y deja como cola la lista en la que estaba. */
+  /** Plays the chosen song and leaves the list it was in as the queue. */
   fun onSongClick(song: Song, shownSongs: List<Song>) {
     val index = shownSongs.indexOfFirst { it.id == song.id }
     if (index >= 0) playback.playSongs(shownSongs, index)
   }
 
-  /** Pone a sonar [songs] en orden aleatorio, empezando por una cualquiera. */
+  /** Plays [songs] in random order, starting with any one of them. */
   fun onShuffleAll(songs: List<Song>) {
     if (songs.isNotEmpty()) playback.playSongs(songs, songs.indices.random(), shuffle = true)
   }
@@ -204,7 +204,7 @@ class MainScreenViewModel(
 
   fun onCancelSleepTimer() = playback.cancelSleepTimer()
 
-  /** La canción que suena, buscada en la biblioteca; null si aún no cargó o ya no está. */
+  /** The song that is playing, looked up in the library; null if it has not loaded yet or is gone. */
   fun currentSong(): Song? {
     val id = playbackState.value.currentSongId ?: return null
     return library?.songs?.firstOrNull { it.id == id }
@@ -214,13 +214,13 @@ class MainScreenViewModel(
     currentSong()?.let(::onToggleFavorite)
   }
 
-  // --- Favoritas y listas ---
+  // --- Favorites and playlists ---
 
   fun onToggleFavorite(song: Song) = change {
     setFavorite(song.path, isFavorite = song.path !in _playlists.value.favorites)
   }
 
-  /** Crea una lista; si viene [firstSong], la deja ya dentro. */
+  /** Creates a playlist; if [firstSong] is given, it is put in right away. */
   fun onCreatePlaylist(name: String, firstSong: Song? = null) {
     val cleanName = name.trim()
     if (cleanName.isEmpty()) return
@@ -251,7 +251,7 @@ class MainScreenViewModel(
     moveSong(playlistId, song.path, delta)
   }
 
-  /** Aplica un cambio en las listas y vuelve a leerlas para que la pantalla muestre lo guardado. */
+  /** Applies a change to the playlists and rereads them so the screen shows what was saved. */
   private fun change(block: suspend PlaylistRepository.() -> Unit) {
     viewModelScope.launch {
       playlistRepository.block()
@@ -259,14 +259,14 @@ class MainScreenViewModel(
     }
   }
 
-  // --- Datos guardados por canción: género, etiquetas, ocultas ---
+  // --- Data stored per song: genre, tags, hidden ---
 
-  /** Asigna [genre] a todas las [songs]; vacío quita lo asignado y vuelve al género del archivo. */
+  /** Sets [genre] on all the [songs]; empty removes what was set and falls back to the file's genre. */
   fun onSetGenre(songs: List<Song>, genre: String) = changeMetadata {
     setField(songs.map { it.path }, MetaField.GENRE, genre.trim().ifEmpty { null })
   }
 
-  /** Guarda lo escrito en el editor; un campo vacío o igual al del archivo no guarda nada. */
+  /** Saves what was typed in the editor; a field that is empty or equal to the file's stores nothing. */
   fun onEditTags(song: Song, edit: TagEdit) {
     val fromFile = fileSongs.firstOrNull { it.path == song.path } ?: return
     val paths = listOf(song.path)
@@ -278,7 +278,7 @@ class MainScreenViewModel(
     }
   }
 
-  /** Guarda la imagen elegida como carátula de todas las [songs] (las de un álbum). */
+  /** Saves the chosen image as the cover of all the [songs] (those of an album). */
   fun onSetCover(songs: List<Song>, imageUri: String) {
     viewModelScope.launch {
       val name = coverStore.importCover(imageUri) ?: return@launch
@@ -287,7 +287,7 @@ class MainScreenViewModel(
     }
   }
 
-  /** Quita la carátula elegida; vuelve a verse la del archivo, o el degradado si no trae. */
+  /** Removes the chosen cover; the one in the file shows again, or the gradient if it has none. */
   fun onRemoveCover(songs: List<Song>) {
     viewModelScope.launch {
       applyMetadataChange { setField(songs.map { it.path }, MetaField.COVER, null) }
@@ -295,7 +295,7 @@ class MainScreenViewModel(
     }
   }
 
-  /** Lleva el cambio de carátula a la cola (para la notificación) y borra las imágenes sin uso. */
+  /** Carries the cover change to the queue (for the notification) and deletes unused images. */
   private suspend fun sweepCovers() {
     library?.let { playback.refreshQueue(it.songs) }
     coverStore.sweep(metadata.byPath.values.mapNotNull { it[MetaField.COVER] }.toSet())
@@ -305,7 +305,7 @@ class MainScreenViewModel(
 
   fun onUnhide(song: Song) = changeMetadata { setField(listOf(song.path), MetaField.HIDDEN, null) }
 
-  /** Aplica un cambio en los datos guardados y reclasifica la biblioteca sin releer el teléfono. */
+  /** Applies a change to the stored data and reclassifies the library without rereading the phone. */
   private fun changeMetadata(block: suspend MetadataRepository.() -> Unit) {
     viewModelScope.launch { applyMetadataChange(block) }
   }

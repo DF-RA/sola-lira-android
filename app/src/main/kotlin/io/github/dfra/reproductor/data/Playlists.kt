@@ -7,11 +7,11 @@ import android.database.sqlite.SQLiteOpenHelper
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** Una lista creada por el usuario. Guarda rutas de archivo, que sobreviven a un reescaneo. */
+/** A playlist created by the user. It stores file paths, which survive a rescan. */
 data class Playlist(val id: Long, val name: String, val paths: List<String>)
 
 data class PlaylistData(
-  /** Rutas de las favoritas, de la más reciente a la más antigua. */
+  /** Paths of the favorites, from newest to oldest. */
   val favorites: List<String> = emptyList(),
   val playlists: List<Playlist> = emptyList(),
 )
@@ -21,19 +21,19 @@ interface PlaylistRepository {
 
   suspend fun setFavorite(path: String, isFavorite: Boolean)
 
-  /** Crea la lista y devuelve su id. */
+  /** Creates the playlist and returns its id. */
   suspend fun createPlaylist(name: String): Long
 
   suspend fun renamePlaylist(id: Long, name: String)
 
   suspend fun deletePlaylist(id: Long)
 
-  /** Añade al final; no hace nada si la canción ya está en la lista. */
+  /** Appends at the end; does nothing if the song is already in the playlist. */
   suspend fun addSong(playlistId: Long, path: String)
 
   suspend fun removeSong(playlistId: Long, path: String)
 
-  /** Mueve la canción [delta] puestos (negativo sube); se queda en el borde si se pasa. */
+  /** Moves the song [delta] places (negative moves up); it stays at the edge if it overshoots. */
   suspend fun moveSong(playlistId: Long, path: String, delta: Int)
 }
 
@@ -45,10 +45,10 @@ const val DUPLICATES_KEY = "duplicates"
 
 fun playlistKey(id: Long) = "playlist:$id"
 
-/** Id de la lista que nombra [key], o null si la clave es de otra cosa. */
+/** Id of the playlist named by [key], or null if the key belongs to something else. */
 fun playlistIdOf(key: String): Long? = key.removePrefix("playlist:").takeIf { it != key }?.toLongOrNull()
 
-/** Canciones de la biblioteca en el orden de [paths]; las rutas que ya no existen se saltan. */
+/** Library songs in the order of [paths]; paths that no longer exist are skipped. */
 private fun Library.songsAt(paths: List<String>): List<Song> {
   val byPath = songs.associateBy { it.path }
   return paths.mapNotNull { byPath[it] }
@@ -60,7 +60,7 @@ fun favoritesGroup(library: Library, data: PlaylistData): SongGroup =
 fun playlistGroup(library: Library, playlist: Playlist): SongGroup =
   SongGroup(key = playlistKey(playlist.id), title = playlist.name, songs = library.songsAt(playlist.paths))
 
-/** El grupo que nombra [key] con su contenido actual; null si ya no existe. */
+/** The group named by [key] with its current content; null if it no longer exists. */
 fun resolveGroup(key: String, library: Library, data: PlaylistData): SongGroup? =
   when {
     key == FAVORITES_KEY -> favoritesGroup(library, data)
@@ -74,13 +74,13 @@ fun resolveGroup(key: String, library: Library, data: PlaylistData): SongGroup? 
     else -> library.folders.firstOrNull { it.key == key }
   }
 
-/** Nueva posición de un elemento al moverlo [delta] puestos dentro de una lista de [size]. */
+/** New position of an item when moved [delta] places within a list of [size]. */
 internal fun movedIndex(index: Int, delta: Int, size: Int): Int = (index + delta).coerceIn(0, size - 1)
 
-/** Listas y favoritas en una base SQLite propia, sin librerías añadidas. */
+/** Playlists and favorites in the app's own SQLite database, with no added libraries. */
 class SqlitePlaylistRepository(context: Context) : PlaylistRepository, MetadataRepository {
   private val helper =
-    object : SQLiteOpenHelper(context.applicationContext, "listas.db", null, 2) {
+    object : SQLiteOpenHelper(context.applicationContext, "playlists.db", null, 1) {
       override fun onConfigure(db: SQLiteDatabase) {
         db.setForeignKeyConstraintsEnabled(true)
       }
@@ -97,11 +97,9 @@ class SqlitePlaylistRepository(context: Context) : PlaylistRepository, MetadataR
         createMetadata(db)
       }
 
-      override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        if (oldVersion < 2) createMetadata(db)
-      }
+      override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
 
-      /** Una fila por canción y campo: admite campos nuevos sin cambiar la tabla. */
+      /** One row per song and field: accepts new fields without changing the table. */
       private fun createMetadata(db: SQLiteDatabase) {
         db.execSQL(
           "CREATE TABLE metadata (path TEXT NOT NULL, field TEXT NOT NULL, value TEXT NOT NULL, " +

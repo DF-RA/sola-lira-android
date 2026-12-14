@@ -45,18 +45,18 @@ import io.github.dfra.reproductor.data.Song
 import io.github.dfra.reproductor.data.formatDuration
 import kotlinx.coroutines.delay
 
-/** Los diálogos de la biblioteca; solo uno abierto a la vez. */
+/** The library dialogs; only one open at a time. */
 internal sealed interface LibraryDialog {
   data class AddToPlaylist(val song: Song) : LibraryDialog
 
-  /** [firstSong] entra en la lista recién creada. */
+  /** [firstSong] goes into the newly created playlist. */
   data class NewPlaylist(val firstSong: Song?) : LibraryDialog
 
   data class Rename(val playlist: Playlist) : LibraryDialog
 
   data class Delete(val playlist: Playlist) : LibraryDialog
 
-  /** Asigna un género a todas las [songs] de una vez. */
+  /** Sets a genre on all the [songs] at once. */
   data class Genre(val songs: List<Song>) : LibraryDialog
 
   data class EditTags(val song: Song) : LibraryDialog
@@ -74,7 +74,7 @@ internal sealed interface LibraryDialog {
 internal fun LibraryDialogHost(
   dialog: LibraryDialog,
   playlists: PlaylistData,
-  /** Géneros que ya existen en la biblioteca, para elegir uno sin escribirlo. */
+  /** Genres that already exist in the library, to pick one without typing it. */
   genres: List<String>,
   sleepTimerEndsAt: Long?,
   actions: ScreenActions,
@@ -150,7 +150,7 @@ internal fun LibraryDialogHost(
 
 @Composable
 private fun PickRow(text: String, onClick: () -> Unit) {
-  // 48 dp de alto como mínimo: el tamaño de toque recomendado.
+  // At least 48 dp tall: the recommended touch target size.
   Box(
     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(onClick = onClick),
     contentAlignment = Alignment.CenterStart,
@@ -190,7 +190,7 @@ private fun NameDialog(
   )
 }
 
-/** Escribir un género o elegir uno existente, para una canción o para todas las de un grupo. */
+/** Type a genre or pick an existing one, for one song or for all the songs of a group. */
 @Composable
 private fun GenreDialog(songs: List<Song>, genres: List<String>, actions: ScreenActions, onDismiss: () -> Unit) {
   val shared = songs.map { it.genre }.distinct().singleOrNull().orEmpty()
@@ -226,7 +226,7 @@ private fun GenreDialog(songs: List<Song>, genres: List<String>, actions: Screen
   )
 }
 
-/** Corrige título, artista, álbum y género. Se guarda en la app; el archivo no se modifica. */
+/** Fixes title, artist, album and genre. It is saved in the app; the file is not modified. */
 @Composable
 private fun TagEditorDialog(song: Song, actions: ScreenActions, onDismiss: () -> Unit) {
   var title by remember { mutableStateOf(song.title) }
@@ -269,7 +269,7 @@ private fun TagEditorDialog(song: Song, actions: ScreenActions, onDismiss: () ->
 internal fun formatSize(bytes: Long): String =
   if (bytes >= 1024 * 1024) "%.1f MB".format(bytes / (1024.0 * 1024.0)) else "%d KB".format(bytes / 1024)
 
-/** Calidad aproximada en kbps a partir del tamaño y la duración; null si falta alguno. */
+/** Approximate quality in kbps from the size and the duration; null if either is missing. */
 internal fun bitrateKbps(sizeBytes: Long, durationMs: Long): Long? =
   if (sizeBytes <= 0 || durationMs <= 0) null else sizeBytes * 8 / durationMs
 
@@ -363,7 +363,7 @@ private val AppPalette.labelRes: Int
       AppPalette.AMBER -> R.string.theme_amber
     }
 
-/** Elegir el color de la app. Cada opción lleva nombre y muestra: no depende solo del color. */
+/** Choose the app color. Each option has a name and a swatch: it does not rely on color alone. */
 @Composable
 private fun ThemeDialog(onDismiss: () -> Unit) {
   val context = LocalContext.current
@@ -401,7 +401,7 @@ private fun ThemeDialog(onDismiss: () -> Unit) {
   )
 }
 
-/** Una opción con nombre y una línea que explica qué cambia. */
+/** An option with a name and a line explaining what changes. */
 @Composable
 private fun OptionRow(label: Int, description: Int, isSelected: Boolean, onClick: () -> Unit) {
   Row(
@@ -431,7 +431,7 @@ private fun OptionGroupTitle(label: Int) {
   )
 }
 
-/** Elegir cómo se ve la biblioteca. Cada cambio se aplica al momento, detrás del diálogo. */
+/** Choose how the library looks. Each change is applied at once, behind the dialog. */
 @Composable
 private fun ViewDialog(onDismiss: () -> Unit) {
   val context = LocalContext.current

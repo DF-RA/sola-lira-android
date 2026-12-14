@@ -6,36 +6,36 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-/** Una banda del ecualizador: su frecuencia central y su nivel actual en milibelios. */
+/** An equalizer band: its center frequency and its current level in millibels. */
 data class EqualizerBand(val centerHz: Int, val level: Int)
 
 data class EqualizerState(
   val isEnabled: Boolean,
   val bands: List<EqualizerBand>,
-  /** Límites de nivel que admite el teléfono, en milibelios. */
+  /** Level limits the phone supports, in millibels. */
   val minLevel: Int,
   val maxLevel: Int,
   val presets: List<String>,
-  /** Preajuste en uso; null si las bandas se movieron a mano. */
+  /** Preset in use; null if the bands were moved by hand. */
   val preset: Int?,
 )
 
 /**
- * Puente entre la pantalla y el servicio de reproducción para lo que no pasa por la sesión
- * multimedia: el ecualizador y el temporizador de apagado. Los dos viven en el mismo proceso.
+ * Bridge between the screen and the playback service for what does not go through the media
+ * session: the equalizer and the sleep timer. Both live in the same process.
  */
 object PlaybackExtras {
   private val _equalizer = MutableStateFlow<EqualizerState?>(null)
-  /** null mientras el servicio no ha creado el ecualizador, o si el teléfono no lo ofrece. */
+  /** null while the service has not created the equalizer, or if the phone does not offer one. */
   val equalizer: StateFlow<EqualizerState?> = _equalizer.asStateFlow()
 
   private val _sleepTimerEndsAt = MutableStateFlow<Long?>(null)
-  /** Hora (reloj del sistema, en milisegundos) en que la música se pausará sola; null si no hay temporizador. */
+  /** Time (system clock, in milliseconds) at which the music will pause by itself; null if there is no timer. */
   val sleepTimerEndsAt: StateFlow<Long?> = _sleepTimerEndsAt.asStateFlow()
 
   internal var host: Host? = null
 
-  /** Lo que el servicio sabe hacer cuando la pantalla se lo pide. */
+  /** What the service can do when the screen asks for it. */
   internal interface Host {
     fun setEqualizerEnabled(isEnabled: Boolean)
 
@@ -67,7 +67,7 @@ object PlaybackExtras {
   fun cancelSleepTimer() = host?.cancelSleepTimer()
 }
 
-/** Lo que se guarda del ecualizador entre sesiones. */
+/** What is kept of the equalizer between sessions. */
 data class EqualizerSettings(val isEnabled: Boolean, val levels: List<Int>, val preset: Int?)
 
 internal fun EqualizerSettings.encode(): String =
@@ -81,15 +81,15 @@ internal fun decodeEqualizerSettings(text: String?): EqualizerSettings? {
 }
 
 /**
- * El ecualizador del sistema, unido a la sesión de audio del reproductor. Guarda el ajuste para
- * aplicarlo de nuevo la próxima vez. Si el teléfono no lo ofrece, no hace nada.
+ * The system equalizer, attached to the player's audio session. It saves the setting to apply
+ * it again next time. If the phone does not offer one, it does nothing.
  */
 internal class EqualizerEngine(context: Context) {
-  private val prefs = context.applicationContext.getSharedPreferences("ecualizador", Context.MODE_PRIVATE)
+  private val prefs = context.applicationContext.getSharedPreferences("equalizer", Context.MODE_PRIVATE)
   private var equalizer: Equalizer? = null
   private var preset: Int? = null
 
-  /** Crea el ecualizador sobre [audioSessionId] y le aplica el ajuste guardado. */
+  /** Creates the equalizer on [audioSessionId] and applies the saved setting to it. */
   fun attach(audioSessionId: Int) {
     release()
     val created = runCatching { Equalizer(0, audioSessionId) }.getOrNull()
@@ -176,6 +176,6 @@ internal class EqualizerEngine(context: Context) {
   }
 
   private companion object {
-    const val KEY = "ajuste"
+    const val KEY = "settings"
   }
 }

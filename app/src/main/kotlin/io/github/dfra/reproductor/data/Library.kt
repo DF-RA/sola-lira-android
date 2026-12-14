@@ -2,28 +2,28 @@ package io.github.dfra.reproductor.data
 
 import java.text.Normalizer
 
-/** Un conjunto de canciones que se muestra junto: un álbum, un artista o una carpeta. */
+/** A set of songs shown together: an album, an artist or a folder. */
 data class SongGroup(
   val key: String,
-  /** Nombre a mostrar; null cuando el archivo no trae la etiqueta. */
+  /** Name to show; null when the file does not carry the tag. */
   val title: String?,
-  /** Dato secundario: el artista de un álbum o la ruta de una carpeta. */
+  /** Secondary detail: the artist of an album or the path of a folder. */
   val subtitle: String? = null,
-  /** Álbum con más de un artista (un recopilatorio). */
+  /** Album with more than one artist (a compilation). */
   val isVariousArtists: Boolean = false,
   val songs: List<Song>,
 )
 
-/** La música del teléfono ya clasificada. Se calcula una vez al cargar. */
+/** The music on the phone, already classified. Computed once on load. */
 data class Library(
   val songs: List<Song>,
   val albums: List<SongGroup>,
   val artists: List<SongGroup>,
   val folders: List<SongGroup>,
   val genres: List<SongGroup> = emptyList(),
-  /** Canciones que el usuario ocultó; no aparecen en nada de lo anterior. */
+  /** Songs the user hid; they appear in none of the above. */
   val hidden: List<Song> = emptyList(),
-  /** Canciones repetidas, con cada grupo de copias junto. */
+  /** Duplicate songs, with each group of copies together. */
   val duplicates: List<Song> = emptyList(),
 ) {
   companion object {
@@ -47,9 +47,9 @@ private val byTrack = compareBy<Song>({ it.track }, { it.title.fold() })
 private val byGroupTitle = compareBy<SongGroup>({ it.title == null }, { it.title?.fold() })
 
 /**
- * Agrupa por el id de álbum del sistema y además une los grupos con el mismo nombre que comparten
- * carpeta: el índice a veces parte un mismo álbum en dos cuando sus archivos traen etiquetas
- * distintas. Dos álbumes con el mismo nombre en carpetas distintas siguen separados.
+ * Groups by the system album id and also merges the groups with the same name that share a
+ * folder: the index sometimes splits one album in two when its files carry different tags.
+ * Two albums with the same name in different folders stay apart.
  */
 internal fun groupAlbums(songs: List<Song>): List<SongGroup> {
   val merged = LinkedHashMap<String, MutableList<Song>>()
@@ -113,8 +113,8 @@ internal fun groupGenres(songs: List<Song>): List<SongGroup> =
     .sortedWith(byGroupTitle)
 
 /**
- * Copias de una misma canción: mismo título y artista y casi la misma duración (dos segundos de
- * margen, porque dos codificaciones del mismo tema no duran exactamente igual).
+ * Copies of the same song: same title and artist and almost the same duration (two seconds of
+ * margin, because two encodings of the same track do not last exactly the same).
  */
 internal fun findDuplicates(songs: List<Song>): List<Song> =
   songs
@@ -124,7 +124,7 @@ internal fun findDuplicates(songs: List<Song>): List<Song> =
     .sortedBy { it.first().title.fold() }
     .flatten()
 
-/** Canciones cuyo título, artista o álbum contiene [query], sin distinguir mayúsculas ni tildes. */
+/** Songs whose title, artist or album contains [query], ignoring case and accents. */
 fun searchSongs(songs: List<Song>, query: String): List<Song> {
   val wanted = query.fold()
   if (wanted.isEmpty()) return songs
@@ -137,6 +137,6 @@ fun searchSongs(songs: List<Song>, query: String): List<Song> {
 
 private val combiningMarks = Regex("\\p{Mn}+")
 
-/** Minúsculas y sin tildes, para comparar y ordenar texto escrito de distintas formas. */
+/** Lowercase and without accents, to compare and sort text written in different ways. */
 internal fun String.fold(): String =
   Normalizer.normalize(trim(), Normalizer.Form.NFD).replace(combiningMarks, "").lowercase()

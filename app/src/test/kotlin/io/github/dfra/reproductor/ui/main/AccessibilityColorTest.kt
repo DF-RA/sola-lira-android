@@ -7,7 +7,7 @@ import io.github.dfra.reproductor.ui.theme.paletteScheme
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Contraste según WCAG: (más claro + 0,05) / (más oscuro + 0,05). */
+/** Contrast per WCAG: (lighter + 0.05) / (darker + 0.05). */
 private fun contrast(a: Color, b: Color): Float {
   val (lighter, darker) = listOf(a.luminance(), b.luminance()).sortedDescending()
   return (lighter + 0.05f) / (darker + 0.05f)
@@ -16,9 +16,9 @@ private fun contrast(a: Color, b: Color): Float {
 class AccessibilityColorTest {
   @Test
   fun placeholderArt_keepsTheWhiteIconReadableInEveryHue() {
-    // Semillas de sobra para recorrer todos los tonos posibles.
-    val worst = (0 until 2000).minOf { seed -> contrast(Color.White, placeholderColors("álbum $seed").first) }
-    assertTrue("el icono blanco baja a $worst:1 sobre algún degradado", worst >= 3f)
+    // More than enough seeds to cover every possible hue.
+    val worst = (0 until 2000).minOf { seed -> contrast(Color.White, placeholderColors("album $seed").first) }
+    assertTrue("the white icon drops to $worst:1 over some gradient", worst >= 3f)
   }
 
   @Test
@@ -27,17 +27,17 @@ class AccessibilityColorTest {
       val s = paletteScheme(palette, isDark, level)
       val textPairs =
         listOf(
-          "texto sobre fondo" to (s.onBackground to s.background),
-          "texto sobre superficie" to (s.onSurface to s.surface),
-          "texto secundario sobre superficie" to (s.onSurfaceVariant to s.surface),
-          "texto secundario sobre barra inferior" to (s.onSurfaceVariant to s.surfaceContainer),
-          "color principal sobre superficie" to (s.primary to s.surface),
-          "texto sobre botón principal" to (s.onPrimary to s.primary),
-          "texto sobre contenedor secundario" to (s.onSecondaryContainer to s.secondaryContainer),
+          "text on background" to (s.onBackground to s.background),
+          "text on surface" to (s.onSurface to s.surface),
+          "secondary text on surface" to (s.onSurfaceVariant to s.surface),
+          "secondary text on bottom bar" to (s.onSurfaceVariant to s.surfaceContainer),
+          "primary color on surface" to (s.primary to s.surface),
+          "text on primary button" to (s.onPrimary to s.primary),
+          "text on secondary container" to (s.onSecondaryContainer to s.secondaryContainer),
         )
       for ((name, pair) in textPairs) {
         val ratio = contrast(pair.first, pair.second)
-        assertTrue("$palette ${if (isDark) "oscuro" else "claro"} nivel $level: $name da $ratio:1", ratio >= 4.5f)
+        assertTrue("$palette ${if (isDark) "dark" else "light"} level $level: $name gives $ratio:1", ratio >= 4.5f)
       }
     }
   }

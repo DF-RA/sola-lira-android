@@ -10,8 +10,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
 
-    <!-- La librería de reproducción lo pide para medir la red al transmitir. Esta app solo
-         reproduce archivos locales y no usa la red: se quita. -->
+    <!-- The playback library requests it to measure the network when streaming. This app only
+         plays local files and does not use the network: it is removed. -->
     <uses-permission
         android:name="android.permission.ACCESS_NETWORK_STATE"
         tools:node="remove" />

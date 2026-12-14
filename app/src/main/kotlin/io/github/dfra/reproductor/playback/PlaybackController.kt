@@ -19,46 +19,46 @@ enum class RepeatMode {
   ALL,
   ONE;
 
-  /** El modo que sigue al pulsar el botón: apagado, toda la cola, una canción. */
+  /** The mode that follows when the button is pressed: off, whole queue, one song. */
   fun next(): RepeatMode = entries[(ordinal + 1) % entries.size]
 }
 
-/** Lo que la interfaz necesita saber de la reproducción. */
+/** What the UI needs to know about playback. */
 data class PlaybackState(
   val currentSongId: Long? = null,
   val title: String = "",
   val artist: String? = null,
   val album: String? = null,
-  /** Duración de la pista actual; 0 mientras no se conoce. */
+  /** Duration of the current track; 0 while unknown. */
   val durationMs: Long = 0,
   val isPlaying: Boolean = false,
   val hasNext: Boolean = false,
   val hasPrevious: Boolean = false,
   val isShuffleOn: Boolean = false,
   val repeatMode: RepeatMode = RepeatMode.OFF,
-  /** Posición de la pista actual dentro de la cola y tamaño de la cola. */
+  /** Position of the current track within the queue, and the queue size. */
   val currentIndex: Int = 0,
   val queueSize: Int = 0,
-  /** Cambia cada vez que cambia el contenido u orden de la cola, para saber cuándo releerla. */
+  /** Changes every time the queue content or order changes, to know when to reread it. */
   val queueVersion: Int = 0,
 )
 
 interface PlaybackController {
   val state: StateFlow<PlaybackState>
 
-  /** Reemplaza la cola por [songs] y empieza a sonar desde [startIndex]; con [shuffle] activa el aleatorio. */
+  /** Replaces the queue with [songs] and starts playing from [startIndex]; [shuffle] turns shuffle on. */
   fun playSongs(songs: List<Song>, startIndex: Int, shuffle: Boolean = false)
 
-  /** Mete [song] en la cola justo después de la pista actual, sin cortar lo que suena. */
+  /** Inserts [song] in the queue right after the current track, without interrupting playback. */
   fun playNext(song: Song) = Unit
 
   /**
-   * Actualiza en la cola los datos de [songs] que hayan cambiado (por ejemplo su carátula), sin
-   * cortar lo que suena.
+   * Updates in the queue the data of [songs] that changed (for example their cover), without
+   * interrupting playback.
    */
   fun refreshQueue(songs: List<Song>) = Unit
 
-  /** La cola tal como está ahora. */
+  /** The queue as it is right now. */
   fun queueSnapshot(): List<QueueEntry> = emptyList()
 
   fun playQueueItem(index: Int) = Unit
@@ -95,13 +95,13 @@ interface PlaybackController {
 
   fun cycleRepeat()
 
-  /** Posición dentro de la pista actual. Cambia sin avisar: quien la muestra la consulta. */
+  /** Position within the current track. It changes without notice: whoever shows it polls it. */
   fun currentPositionMs(): Long
 
   fun release()
 }
 
-/** Controla el [PlaybackService] a través de su sesión multimedia. */
+/** Controls the [PlaybackService] through its media session. */
 class Media3PlaybackController(context: Context) : PlaybackController {
   private val _state = MutableStateFlow(PlaybackState())
   override val state: StateFlow<PlaybackState> = _state.asStateFlow()
@@ -178,14 +178,14 @@ class Media3PlaybackController(context: Context) : PlaybackController {
       it.prepare()
       it.play()
     } else {
-      // Si ya está en la cola se mueve en vez de duplicarla.
+      // If it is already in the queue it is moved instead of duplicated.
       val mediaId = song.id.toString()
       val existing = (0 until it.mediaItemCount).firstOrNull { i -> it.getMediaItemAt(i).mediaId == mediaId }
       val current = it.currentMediaItemIndex
       when {
         existing == null -> it.addMediaItem(current + 1, song.toMediaItem(coversDir))
         existing == current -> Unit
-        // Al sacar una pista anterior a la actual, la actual retrocede un puesto.
+        // When a track before the current one is taken out, the current one moves back one place.
         existing < current -> it.moveMediaItem(existing, current)
         else -> it.moveMediaItem(existing, current + 1)
       }
@@ -197,7 +197,7 @@ class Media3PlaybackController(context: Context) : PlaybackController {
     for (index in 0 until it.mediaItemCount) {
       val queued = it.getMediaItemAt(index)
       val fresh = byId[queued.mediaId]?.toMediaItem(coversDir) ?: continue
-      // Solo se toca la pista si de verdad cambió algo que se muestra.
+      // The track is only touched if something that is shown really changed.
       if (fresh.toQueueEntry() != queued.toQueueEntry()) it.replaceMediaItem(index, fresh)
     }
   }
@@ -250,7 +250,7 @@ class Media3PlaybackController(context: Context) : PlaybackController {
     MediaController.releaseFuture(controllerFuture)
   }
 
-  /** Ejecuta la acción ya, o al conectar si la sesión aún no está lista. */
+  /** Runs the action now, or on connection if the session is not ready yet. */
   private fun withController(action: (MediaController) -> Unit) {
     val current = controller
     if (current != null) action(current) else pending = action

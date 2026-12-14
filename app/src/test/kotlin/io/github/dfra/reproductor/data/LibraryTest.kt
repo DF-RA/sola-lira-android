@@ -10,29 +10,29 @@ class LibraryTest {
   private fun song(
     id: Long,
     title: String,
-    artist: String? = "Artista",
-    album: String? = "Álbum",
+    artist: String? = "Artist",
+    album: String? = "Album",
     albumId: Long = 1,
     track: Int = 0,
-    folder: String = "Music/Prueba",
+    folder: String = "Music/Test",
   ) = Song(id, title, artist, album, albumId, 1_000, track, folder)
 
   @Test
   fun albums_orderSongsByTrackNotByTitle() {
     val albums =
-      groupAlbums(listOf(song(1, "Zeta", track = 1001), song(2, "Alfa", track = 1002)))
-    assertEquals(listOf("Zeta", "Alfa"), albums.single().songs.map { it.title })
+      groupAlbums(listOf(song(1, "Zeta", track = 1001), song(2, "Alpha", track = 1002)))
+    assertEquals(listOf("Zeta", "Alpha"), albums.single().songs.map { it.title })
   }
 
   @Test
   fun albums_withSeveralArtists_areMarkedAsVarious() {
-    val compilation = groupAlbums(listOf(song(1, "A", artist = "Uno"), song(2, "B", artist = "Dos"))).single()
+    val compilation = groupAlbums(listOf(song(1, "A", artist = "One"), song(2, "B", artist = "Two"))).single()
     assertTrue(compilation.isVariousArtists)
     assertNull(compilation.subtitle)
 
     val regular = groupAlbums(listOf(song(1, "A"), song(2, "B"))).single()
     assertFalse(regular.isVariousArtists)
-    assertEquals("Artista", regular.subtitle)
+    assertEquals("Artist", regular.subtitle)
   }
 
   @Test
@@ -40,8 +40,8 @@ class LibraryTest {
     val albums =
       groupAlbums(
         listOf(
-          song(1, "A", album = "Grandes éxitos", albumId = 1, folder = "Music/Uno"),
-          song(2, "B", album = "Grandes éxitos", albumId = 2, folder = "Music/Dos"),
+          song(1, "A", album = "Greatest Hits", albumId = 1, folder = "Music/One"),
+          song(2, "B", album = "Greatest Hits", albumId = 2, folder = "Music/Two"),
         )
       )
     assertEquals(2, albums.size)
@@ -80,9 +80,9 @@ class LibraryTest {
 
   @Test
   fun folders_useLastSegmentAsTitleAndParentAsSubtitle() {
-    val folders = groupFolders(listOf(song(1, "A", folder = "Music/Prueba/Jazz"), song(2, "B", folder = "")))
+    val folders = groupFolders(listOf(song(1, "A", folder = "Music/Test/Jazz"), song(2, "B", folder = "")))
     assertEquals(listOf("Jazz", null), folders.map { it.title })
-    assertEquals("Music/Prueba", folders.first().subtitle)
+    assertEquals("Music/Test", folders.first().subtitle)
   }
 
   @Test
@@ -103,10 +103,10 @@ class LibraryTest {
   fun duplicates_areSameTitleAndArtistWithAlmostTheSameLength() {
     val songs =
       listOf(
-        Song(1, "Farther East", "Ras Amerlock", "Uno", 1, 323_387),
-        Song(2, "farther east", "Ras Amerlock", "Dos", 2, 323_918),
-        Song(3, "Farther East", "Otro artista", "Tres", 3, 323_387),
-        Song(4, "Farther East", "Ras Amerlock", "En vivo", 4, 500_000),
+        Song(1, "Farther East", "Ras Amerlock", "One", 1, 323_387),
+        Song(2, "farther east", "Ras Amerlock", "Two", 2, 323_918),
+        Song(3, "Farther East", "Another artist", "Three", 3, 323_387),
+        Song(4, "Farther East", "Ras Amerlock", "Live", 4, 500_000),
       )
     assertEquals(listOf(1L, 2L), findDuplicates(songs).map { it.id })
   }
@@ -117,14 +117,14 @@ class LibraryTest {
     val data =
       MetadataData(
         mapOf(
-          "Music/Prueba/a.mp3" to mapOf(MetaField.TITLE to "Nuevo", MetaField.GENRE to "Jazz"),
-          "Music/Prueba/b.mp3" to mapOf(MetaField.HIDDEN to "1"),
+          "Music/Test/a.mp3" to mapOf(MetaField.TITLE to "New", MetaField.GENRE to "Jazz"),
+          "Music/Test/b.mp3" to mapOf(MetaField.HIDDEN to "1"),
         )
       )
     val applied = applyMetadata(songs, data)
-    assertEquals("Nuevo", applied.visible.single().title)
+    assertEquals("New", applied.visible.single().title)
     assertEquals("Jazz", applied.visible.single().genre)
-    assertEquals("Artista", applied.visible.single().artist)
+    assertEquals("Artist", applied.visible.single().artist)
     assertEquals(listOf(2L), applied.hidden.map { it.id })
   }
 
@@ -141,14 +141,14 @@ class LibraryTest {
     val songs =
       listOf(
         song(1, "Recórcholis"),
-        song(2, "Otra", artist = "Sebastián Jordán"),
-        song(3, "Tercera", album = "Canción del mar"),
-        song(4, "Nada que ver", artist = null, album = null),
+        song(2, "Another", artist = "Sebastián Jordán"),
+        song(3, "Third", album = "Canción del mar"),
+        song(4, "Unrelated", artist = null, album = null),
       )
     assertEquals(listOf(1L), searchSongs(songs, "RECORCH").map { it.id })
     assertEquals(listOf(2L), searchSongs(songs, "jordan").map { it.id })
     assertEquals(listOf(3L), searchSongs(songs, "cancion").map { it.id })
     assertEquals(songs, searchSongs(songs, "   "))
-    assertTrue(searchSongs(songs, "inexistente").isEmpty())
+    assertTrue(searchSongs(songs, "nonexistent").isEmpty())
   }
 }
