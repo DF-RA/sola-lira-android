@@ -163,7 +163,11 @@ private fun CustomArt(name: String, seed: String, sizePx: Int, modifier: Modifie
   val key = customCoverKey(name, sizePx)
   val bitmap by
     produceState(initialValue = ArtCache.get(key), key) {
-      if (value == null) {
+      // Al cambiar de carátula la clave cambia, pero el estado conserva la imagen anterior: hay que
+      // reasignarlo siempre, o la nueva no se cargaría hasta volver a entrar en la pantalla.
+      val cached = ArtCache.get(key)
+      value = cached
+      if (cached == null) {
         val loaded = withContext(artDispatcher) { decodeCustomCover(context, name, sizePx) }
         if (loaded != null) ArtCache.put(key, loaded)
         value = loaded
