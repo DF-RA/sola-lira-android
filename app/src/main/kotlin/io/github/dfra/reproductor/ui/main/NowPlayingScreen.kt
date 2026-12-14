@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
@@ -150,17 +151,22 @@ internal fun NowPlayingScreen(
   }
 }
 
-/** Botón de un modo: se pinta con el color principal cuando está activo y tenue cuando no. */
+/** Botón de un modo (aleatorio, repetir): relleno cuando está activo, solo el icono cuando no. */
 @Composable
 private fun ToggleIcon(icon: Int, description: Int, isOn: Boolean, onClick: () -> Unit) {
-  IconButton(onClick = onClick) {
-    Icon(
-      painter = painterResource(icon),
-      contentDescription = stringResource(description),
-      tint =
-        if (isOn) MaterialTheme.colorScheme.primary
-        else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-    )
+  // Activo: fondo relleno además del color, para que el estado no dependa solo del tono.
+  if (isOn) {
+    FilledTonalIconButton(onClick = onClick) {
+      Icon(painterResource(icon), contentDescription = stringResource(description))
+    }
+  } else {
+    IconButton(onClick = onClick) {
+      Icon(
+        painter = painterResource(icon),
+        contentDescription = stringResource(description),
+        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+      )
+    }
   }
 }
 

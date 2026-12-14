@@ -91,7 +91,7 @@
     <string name="unknown_album">Álbum desconocido</string>
     <string name="unknown_folder">Carpeta raíz</string>
     <string name="various_artists">Varios artistas</string>
-    <string name="search_hint">Buscar canción, artista o álbum</string>
+    <string name="search_hint">Buscar en tu música</string>
     <string name="clear_search">Borrar búsqueda</string>
     <string name="no_results">Sin resultados para «%s».</string>
     <string name="back">Volver</string>

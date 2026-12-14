@@ -25,31 +25,37 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
@@ -85,6 +91,7 @@ import io.github.dfra.reproductor.playback.Media3PlaybackController
 import io.github.dfra.reproductor.playback.PlaybackState
 import io.github.dfra.reproductor.playback.songUri
 import io.github.dfra.reproductor.ui.theme.ReproductorTheme
+import kotlinx.coroutines.delay
 
 /** Permiso para leer audio: cambió de nombre en Android 13. */
 private val audioPermission: String =
@@ -438,12 +445,21 @@ private fun LibraryContent(
   onDialog: (LibraryDialog) -> Unit,
 ) {
   Column(modifier = Modifier.fillMaxSize()) {
-    OutlinedTextField(
+    TextField(
       value = browsing.query,
       onValueChange = actions.onQueryChange,
       modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
       singleLine = true,
-      placeholder = { Text(stringResource(R.string.search_hint)) },
+      shape = CircleShape,
+      colors =
+        TextFieldDefaults.colors(
+          focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+          unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+          focusedIndicatorColor = Color.Transparent,
+          unfocusedIndicatorColor = Color.Transparent,
+        ),
+      placeholder = { Text(stringResource(R.string.search_hint), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+      leadingIcon = { Icon(painterResource(R.drawable.ic_search), contentDescription = null) },
       trailingIcon = {
         if (browsing.query.isNotEmpty()) {
           IconButton(onClick = { actions.onQueryChange("") }) {
@@ -470,6 +486,8 @@ private fun LibraryContent(
           selected = tab == browsing.tab,
           onClick = { actions.onTabSelected(tab) },
           text = { Text(stringResource(tab.labelRes), maxLines = 1) },
+          // La pestaña activa se distingue por color y por la línea; las demás van en tono neutro.
+          unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
         )
       }
     }
@@ -477,9 +495,9 @@ private fun LibraryContent(
     when (browsing.tab) {
       LibraryTab.SONGS -> SongList(library.songs, rows)
       LibraryTab.ALBUMS -> GroupList(library.albums, actions, onDialog, showArt = true)
-      LibraryTab.ARTISTS -> GroupList(library.artists, actions, onDialog)
-      LibraryTab.GENRES -> GroupList(library.genres, actions, onDialog)
-      LibraryTab.FOLDERS -> GroupList(library.folders, actions, onDialog)
+      LibraryTab.ARTISTS -> GroupList(library.artists, actions, onDialog, icon = R.drawable.ic_person)
+      LibraryTab.GENRES -> GroupList(library.genres, actions, onDialog, icon = R.drawable.ic_label)
+      LibraryTab.FOLDERS -> GroupList(library.folders, actions, onDialog, icon = R.drawable.ic_folder)
       LibraryTab.PLAYLISTS -> PlaylistsTab(library, playlists, actions.onGroupClick, onDialog)
     }
   }
@@ -539,19 +557,26 @@ private fun SongRow(song: Song, shownSongs: List<Song>, rows: SongRows) {
       )
     },
     supportingContent = {
-      Text("$artist · $album", maxLines = 1, overflow = TextOverflow.Ellipsis)
-    },
-    trailingContent = {
+      // La favorita se marca junto al artista: así no le quita ancho al título.
       Row(verticalAlignment = Alignment.CenterVertically) {
         if (isFavorite) {
           Icon(
             painter = painterResource(R.drawable.ic_favorite),
             contentDescription = stringResource(R.string.favorite_mark),
-            modifier = Modifier.padding(end = 8.dp).size(16.dp),
+            modifier = Modifier.padding(end = 4.dp).size(14.dp),
             tint = MaterialTheme.colorScheme.primary,
           )
         }
-        Text(formatDuration(song.durationMs))
+        Text("$artist · $album", maxLines = 1, overflow = TextOverflow.Ellipsis)
+      }
+    },
+    trailingContent = {
+      Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+          text = formatDuration(song.durationMs),
+          style = MaterialTheme.typography.labelMedium,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         OverflowMenu { close -> SongMenu(song, isFavorite, rows, close) }
       }
     },
@@ -632,6 +657,8 @@ private fun GroupList(
   actions: ScreenActions,
   onDialog: (LibraryDialog) -> Unit,
   showArt: Boolean = false,
+  /** Icono de la fila cuando no se muestra carátula. */
+  icon: Int? = null,
 ) {
   LazyColumn(modifier = Modifier.fillMaxSize()) {
     items(groups, key = { it.key }) { group ->
@@ -647,7 +674,12 @@ private fun GroupList(
         detail = detail,
         songCount = group.songs.size,
         onClick = { actions.onGroupClick(group.key) },
-        leading = if (showArt && first != null) ({ Thumbnail(first.id, first.albumId) }) else null,
+        leading =
+          when {
+            showArt && first != null -> ({ Thumbnail(first.id, first.albumId) })
+            icon != null -> ({ GroupIcon(icon) })
+            else -> null
+          },
         menu = { close -> GroupMenu(group, actions, close, onDialog) },
       )
     }
@@ -667,7 +699,7 @@ private fun PlaylistsTab(
     item(key = "new") {
       ListItem(
         modifier = Modifier.clickable { onDialog(LibraryDialog.NewPlaylist(firstSong = null)) },
-        leadingContent = { Icon(painterResource(R.drawable.ic_add), contentDescription = null) },
+        leadingContent = { GroupIcon(R.drawable.ic_add) },
         headlineContent = { Text(stringResource(R.string.new_playlist)) },
       )
     }
@@ -677,53 +709,75 @@ private fun PlaylistsTab(
         detail = null,
         songCount = favorites.songs.size,
         onClick = { onGroupClick(FAVORITES_KEY) },
-        leading = { Icon(painterResource(R.drawable.ic_favorite), contentDescription = null) },
+        leading = { GroupIcon(R.drawable.ic_favorite) },
       )
     }
     items(groups, key = { it.key }) { group ->
-      GroupRow(groupTitle(group), detail = null, songCount = group.songs.size, onClick = { onGroupClick(group.key) })
+      GroupRow(
+        title = groupTitle(group),
+        detail = null,
+        songCount = group.songs.size,
+        onClick = { onGroupClick(group.key) },
+        leading = { GroupIcon(R.drawable.ic_queue_music) },
+      )
     }
   }
 }
 
-/** Barra inferior con la canción actual y los controles básicos. */
+/** Barra inferior con la canción actual: carátula, avance y controles. Tocar el texto abre la pantalla completa. */
 @Composable
 private fun MiniPlayer(state: PlaybackState, actions: ScreenActions) {
-  Surface(tonalElevation = 3.dp) {
-    Row(
-      modifier =
-        Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 16.dp, end = 4.dp),
-      verticalAlignment = Alignment.CenterVertically,
-    ) {
-      Column(
-        modifier = Modifier.weight(1f).clickable(onClick = actions.onOpenNowPlaying).padding(vertical = 10.dp)
-      ) {
-        Text(
-          text = state.title,
-          maxLines = 1,
-          overflow = TextOverflow.Ellipsis,
-          style = MaterialTheme.typography.bodyLarge,
-        )
-        Text(
-          text = state.artist ?: stringResource(R.string.unknown_artist),
-          maxLines = 1,
-          overflow = TextOverflow.Ellipsis,
-          style = MaterialTheme.typography.bodySmall,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-      }
-      IconButton(onClick = actions.onPrevious) {
-        Icon(painterResource(R.drawable.ic_skip_previous), stringResource(R.string.previous))
-      }
-      IconButton(onClick = actions.onPlayPause) {
-        if (state.isPlaying) {
-          Icon(painterResource(R.drawable.ic_pause), stringResource(R.string.pause))
-        } else {
-          Icon(painterResource(R.drawable.ic_play), stringResource(R.string.play))
+  var progress by remember { mutableFloatStateOf(0f) }
+  LaunchedEffect(state.currentSongId, state.isPlaying, state.durationMs) {
+    do {
+      progress = if (state.durationMs > 0) (actions.positionMs().toFloat() / state.durationMs).coerceIn(0f, 1f) else 0f
+      delay(1000)
+    } while (state.isPlaying)
+  }
+  Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
+    Column(modifier = Modifier.navigationBarsPadding()) {
+      LinearProgressIndicator(
+        progress = { progress },
+        modifier = Modifier.fillMaxWidth(),
+        trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+        drawStopIndicator = {},
+      )
+      Row(modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(
+          modifier = Modifier.weight(1f).clickable(onClick = actions.onOpenNowPlaying).padding(vertical = 8.dp),
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          // La clave negativa evita chocar con el id de un álbum real en la caché de carátulas.
+          state.currentSongId?.let { Thumbnail(songId = it, albumId = -it - 1) }
+          Column(modifier = Modifier.padding(start = 12.dp)) {
+            Text(
+              text = state.title,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+              style = MaterialTheme.typography.bodyLarge,
+            )
+            Text(
+              text = state.artist ?: stringResource(R.string.unknown_artist),
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+          }
         }
-      }
-      IconButton(onClick = actions.onNext, enabled = state.hasNext) {
-        Icon(painterResource(R.drawable.ic_skip_next), stringResource(R.string.next))
+        IconButton(onClick = actions.onPrevious) {
+          Icon(painterResource(R.drawable.ic_skip_previous), stringResource(R.string.previous))
+        }
+        FilledIconButton(onClick = actions.onPlayPause) {
+          if (state.isPlaying) {
+            Icon(painterResource(R.drawable.ic_pause), stringResource(R.string.pause))
+          } else {
+            Icon(painterResource(R.drawable.ic_play), stringResource(R.string.play))
+          }
+        }
+        IconButton(onClick = actions.onNext, enabled = state.hasNext) {
+          Icon(painterResource(R.drawable.ic_skip_next), stringResource(R.string.next))
+        }
       }
     }
   }

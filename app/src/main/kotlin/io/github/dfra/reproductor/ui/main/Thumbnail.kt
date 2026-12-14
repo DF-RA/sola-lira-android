@@ -104,3 +104,18 @@ internal fun Thumbnail(songId: Long, albumId: Long, modifier: Modifier = Modifie
     }
   }
 }
+
+/** Icono en un recuadro del mismo tamaño que una miniatura, para que todas las filas alineen igual. */
+@Composable
+internal fun GroupIcon(icon: Int, modifier: Modifier = Modifier) {
+  Surface(modifier = modifier.size(48.dp), shape = RoundedCornerShape(6.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
+    Box(contentAlignment = Alignment.Center) {
+      Icon(
+        painter = painterResource(icon),
+        contentDescription = null,
+        modifier = Modifier.size(24.dp),
+        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+      )
+    }
+  }
+}
