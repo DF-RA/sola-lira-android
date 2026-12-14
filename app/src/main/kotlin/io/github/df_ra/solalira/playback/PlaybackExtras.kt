@@ -165,7 +165,11 @@ internal class EqualizerEngine(context: Context) {
                 },
               minLevel = range[0].toInt(),
               maxLevel = range[1].toInt(),
-              presets = List(current.numberOfPresets.toInt()) { current.getPresetName(it.toShort()) },
+              // Some systems pad the name with NUL characters, which breaks accessibility tools.
+              presets =
+                List(current.numberOfPresets.toInt()) { index ->
+                  current.getPresetName(index.toShort()).filterNot(Char::isISOControl).trim()
+                },
               preset = preset,
             )
           }

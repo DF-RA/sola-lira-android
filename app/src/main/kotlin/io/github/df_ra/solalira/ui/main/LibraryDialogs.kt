@@ -1,5 +1,6 @@
 package io.github.df_ra.solalira.ui.main
 
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Row
@@ -237,8 +238,10 @@ private fun TagEditorDialog(song: Song, actions: ScreenActions, onDismiss: () ->
     onDismissRequest = onDismiss,
     title = { Text(stringResource(R.string.edit_tags_title)) },
     text = {
+      // Focusable so that it takes the initial focus: on Android 8 and 9 the first field would get it,
+      // and the keyboard would open over the other fields and the buttons.
       Column(
-        modifier = Modifier.verticalScroll(rememberScrollState()),
+        modifier = Modifier.focusable().verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(8.dp),
       ) {
         OutlinedTextField(title, { title = it }, singleLine = true, label = { Text(stringResource(R.string.tag_title)) })

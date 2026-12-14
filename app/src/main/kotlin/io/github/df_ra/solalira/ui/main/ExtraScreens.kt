@@ -154,6 +154,25 @@ internal fun decibelLabel(level: Int, decimalSeparator: Char = localDecimalSepar
   return "$sign${abs / 10}$decimalSeparator${abs % 10} dB"
 }
 
+/** String resource for each preset name the system equalizer is known to report, always in English. */
+private val presetNames =
+  mapOf(
+    "normal" to R.string.eq_normal,
+    "classical" to R.string.eq_classical,
+    "dance" to R.string.eq_dance,
+    "flat" to R.string.eq_flat,
+    "folk" to R.string.eq_folk,
+    "heavy metal" to R.string.eq_heavy_metal,
+    "hip hop" to R.string.eq_hip_hop,
+    "jazz" to R.string.eq_jazz,
+    "pop" to R.string.eq_pop,
+    "rock" to R.string.eq_rock,
+  )
+
+/** The preset name in the user's language; a name the app does not know is shown as the system gives it. */
+@Composable
+private fun presetLabel(name: String): String = presetNames[name.lowercase()]?.let { stringResource(it) } ?: name
+
 /** System equalizer: switch, presets and one slider per band. */
 @Composable
 internal fun EqualizerScreen(state: EqualizerState?, actions: ScreenActions, modifier: Modifier = Modifier) {
@@ -178,7 +197,7 @@ internal fun EqualizerScreen(state: EqualizerState?, actions: ScreenActions, mod
             FilterChip(
               selected = state.preset == index,
               onClick = { actions.onEqualizerPreset(index) },
-              label = { Text(name) },
+              label = { Text(presetLabel(name)) },
               enabled = state.isEnabled,
             )
           }

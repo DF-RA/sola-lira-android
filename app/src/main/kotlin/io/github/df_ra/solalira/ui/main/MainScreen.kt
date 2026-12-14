@@ -948,11 +948,14 @@ private fun GroupRow(
     leadingContent = leading,
     headlineContent = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
     supportingContent = {
-      Text(
-        text = if (detail == null) count else "$detail · $count",
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-      )
+      // The count never shrinks: when space runs out, the detail before it is the one cut short.
+      Row {
+        if (detail != null) {
+          Text(detail, modifier = Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis)
+          Text(" · ", maxLines = 1)
+        }
+        Text(count, maxLines = 1, softWrap = false)
+      }
     },
     trailingContent = menu?.let { { OverflowMenu(it) } },
   )
