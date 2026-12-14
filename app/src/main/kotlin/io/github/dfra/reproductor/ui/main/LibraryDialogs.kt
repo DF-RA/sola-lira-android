@@ -449,6 +449,16 @@ private fun ViewDialog(onDismiss: () -> Unit) {
         OptionRow(R.string.view_nav_tabs, R.string.view_nav_tabs_note, options.nav == NavStyle.TABS) {
           set(options.copy(nav = NavStyle.TABS))
         }
+        OptionGroupTitle(R.string.view_labels)
+        OptionRow(R.string.view_labels_selected, R.string.view_labels_selected_note, options.navLabels == NavLabels.SELECTED) {
+          set(options.copy(navLabels = NavLabels.SELECTED))
+        }
+        OptionRow(R.string.view_labels_always, R.string.view_labels_always_note, options.navLabels == NavLabels.ALWAYS) {
+          set(options.copy(navLabels = NavLabels.ALWAYS))
+        }
+        OptionRow(R.string.view_labels_none, R.string.view_labels_none_note, options.navLabels == NavLabels.NONE) {
+          set(options.copy(navLabels = NavLabels.NONE))
+        }
         OptionGroupTitle(R.string.view_density)
         OptionRow(R.string.view_comfortable, R.string.view_comfortable_note, options.density == ListDensity.COMFORTABLE) {
           set(options.copy(density = ListDensity.COMFORTABLE))

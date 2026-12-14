@@ -102,7 +102,14 @@
         <item quantity="one">%d segundo</item>
         <item quantity="other">%d segundos</item>
     </plurals>
-    <string name="nav_more">Más</string>
+    <string name="nav_explore">Explorar</string>
+    <string name="view_labels">Nombres en la barra inferior</string>
+    <string name="view_labels_selected">Solo el apartado activo</string>
+    <string name="view_labels_selected_note">Iconos, y el nombre donde estás</string>
+    <string name="view_labels_always">Siempre</string>
+    <string name="view_labels_always_note">Todos los nombres, en letra más pequeña</string>
+    <string name="view_labels_none">Nunca</string>
+    <string name="view_labels_none_note">Solo iconos</string>
     <string name="view_options">Vista…</string>
     <string name="view_title">Vista</string>
     <string name="view_nav">Navegación</string>

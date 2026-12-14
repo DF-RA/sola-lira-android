@@ -367,7 +367,7 @@ internal fun MainScreen(
         if (playbackState.currentSongId != null) {
           MiniPlayer(playbackState, actions, applyNavigationPadding = !showNavigation)
         }
-        if (showNavigation) LibraryNavigationBar(browsing.tab, actions)
+        if (showNavigation) LibraryNavigationBar(browsing.tab, view.navLabels, actions)
       }
     },
   ) { innerPadding ->
@@ -473,7 +473,10 @@ internal class SongRows(
   val density: ListDensity,
   val actions: ScreenActions,
   val onDialog: (LibraryDialog) -> Unit,
-)
+) {
+  /** Las mismas filas, mostradas dentro del grupo [key]. */
+  fun inGroup(key: String) = SongRows(currentSongId, favorites, key, density, actions, onDialog)
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -551,7 +554,15 @@ private fun LibraryContent(
       LibraryTab.ARTISTS -> GroupList(library.artists, actions, onDialog, icon = R.drawable.ic_person)
       LibraryTab.GENRES -> GroupList(library.genres, actions, onDialog, icon = R.drawable.ic_label)
       LibraryTab.FOLDERS -> GroupList(library.folders, actions, onDialog, icon = R.drawable.ic_folder)
-      LibraryTab.PLAYLISTS -> PlaylistsTab(library, playlists, actions.onGroupClick, onDialog)
+      LibraryTab.PLAYLISTS -> PlaylistsTab(library, playlists, actions, onDialog)
+      LibraryTab.FAVORITES -> {
+        val favorites = remember(library, playlists.favorites) { favoritesGroup(library, playlists) }
+        if (favorites.songs.isEmpty()) {
+          Centered { Text(stringResource(R.string.empty_favorites), textAlign = TextAlign.Center) }
+        } else {
+          SongList(favorites.songs, rows.inGroup(FAVORITES_KEY))
+        }
+      }
     }
   }
 }
@@ -572,32 +583,54 @@ private fun LibraryTabItem(tab: LibraryTab, current: LibraryTab, actions: Screen
 
 private class NavDestination(val tab: LibraryTab, val icon: Int, val label: Int)
 
-/** De 3 a 5 destinos, como pide la guía de Android para una barra inferior. */
 private val NAV_DESTINATIONS =
   listOf(
+    // "Explorar" agrupa géneros y carpetas; va primero, con nombre propio.
+    NavDestination(LibraryTab.GENRES, R.drawable.ic_explore, R.string.nav_explore),
     NavDestination(LibraryTab.SONGS, R.drawable.ic_music_note, R.string.tab_songs),
     NavDestination(LibraryTab.ALBUMS, R.drawable.ic_album, R.string.tab_albums),
     NavDestination(LibraryTab.ARTISTS, R.drawable.ic_person, R.string.tab_artists),
     NavDestination(LibraryTab.PLAYLISTS, R.drawable.ic_queue_music, R.string.tab_playlists),
-    NavDestination(LibraryTab.GENRES, R.drawable.ic_more_horiz, R.string.nav_more),
+    NavDestination(LibraryTab.FAVORITES, R.drawable.ic_favorite, R.string.favorites),
   )
 
-/** Navegación principal en la parte baja de la pantalla, al alcance del pulgar. Cada destino lleva icono y nombre. */
+/**
+ * Navegación principal en la parte baja de la pantalla, al alcance del pulgar. Según [labels], el
+ * nombre se ve en todos los apartados, solo en el activo o en ninguno; sin nombre visible, el
+ * icono lo conserva para el lector de pantalla.
+ */
 @Composable
-private fun LibraryNavigationBar(current: LibraryTab, actions: ScreenActions) {
+private fun LibraryNavigationBar(current: LibraryTab, labels: NavLabels, actions: ScreenActions) {
   NavigationBar {
     NAV_DESTINATIONS.forEach { destination ->
       val isSelected = destination.tab == current || (destination.tab == LibraryTab.GENRES && current in MORE_TABS)
+      val name = stringResource(destination.label)
       NavigationBarItem(
         selected = isSelected,
         onClick = { actions.onTabSelected(destination.tab) },
-        icon = { Icon(painterResource(destination.icon), contentDescription = null) },
-        label = { Text(stringResource(destination.label), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        icon = {
+          Icon(painterResource(destination.icon), contentDescription = if (labels == NavLabels.NONE) name else null)
+        },
+        label =
+          if (labels == NavLabels.NONE) {
+            null
+          } else {
+            {
+              Text(
+                text = name,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+                // Con seis apartados y todos los nombres a la vista, la letra baja un punto para que quepan con margen.
+                style = if (labels == NavLabels.ALWAYS) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium,
+              )
+            }
+          },
+        alwaysShowLabel = labels == NavLabels.ALWAYS,
       )
     }
   }
 }
-
 private val LibraryTab.labelRes: Int
   get() =
     when (this) {
@@ -607,6 +640,7 @@ private val LibraryTab.labelRes: Int
       LibraryTab.GENRES -> R.string.tab_genres
       LibraryTab.FOLDERS -> R.string.tab_folders
       LibraryTab.PLAYLISTS -> R.string.tab_playlists
+      LibraryTab.FAVORITES -> R.string.favorites
     }
 
 /** Nombre de un grupo, con el texto que corresponde a su tipo cuando no trae uno propio. */
@@ -922,11 +956,9 @@ private fun GroupGrid(groups: List<SongGroup>, actions: ScreenActions, onDialog:
 private fun PlaylistsTab(
   library: Library,
   playlists: PlaylistData,
-  onGroupClick: (String) -> Unit,
+  actions: ScreenActions,
   onDialog: (LibraryDialog) -> Unit,
 ) {
-  val favorites = remember(library, playlists.favorites) { favoritesGroup(library, playlists) }
-  val groups = remember(library, playlists.playlists) { playlists.playlists.map { playlistGroup(library, it) } }
   LazyColumn(modifier = Modifier.fillMaxSize()) {
     item(key = "new") {
       ListItem(
@@ -935,27 +967,34 @@ private fun PlaylistsTab(
         headlineContent = { Text(stringResource(R.string.new_playlist)) },
       )
     }
-    item(key = FAVORITES_KEY) {
+    items(playlists.playlists, key = { it.id }) { playlist ->
+      val group = remember(library, playlist) { playlistGroup(library, playlist) }
       GroupRow(
-        title = stringResource(R.string.favorites),
-        detail = null,
-        songCount = favorites.songs.size,
-        onClick = { onGroupClick(FAVORITES_KEY) },
-        leading = { GroupIcon(R.drawable.ic_favorite) },
-      )
-    }
-    items(groups, key = { it.key }) { group ->
-      GroupRow(
-        title = groupTitle(group),
+        title = playlist.name,
         detail = null,
         songCount = group.songs.size,
-        onClick = { onGroupClick(group.key) },
+        onClick = { actions.onGroupClick(group.key) },
         leading = { GroupIcon(R.drawable.ic_queue_music) },
+        // Renombrar y eliminar sin tener que entrar a la lista.
+        menu = { close ->
+          if (group.songs.isNotEmpty()) MenuItem(R.string.shuffle_group) { close(); actions.onShuffleAll(group.songs) }
+          MenuItem(R.string.rename_playlist) { close(); onDialog(LibraryDialog.Rename(playlist)) }
+          MenuItem(R.string.delete_playlist) { close(); onDialog(LibraryDialog.Delete(playlist)) }
+        },
       )
+    }
+    if (playlists.playlists.isEmpty()) {
+      item(key = "empty") {
+        Text(
+          text = stringResource(R.string.no_playlists_yet),
+          modifier = Modifier.fillMaxWidth().padding(24.dp),
+          textAlign = TextAlign.Center,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+      }
     }
   }
 }
-
 /** Barra inferior con la canción actual: carátula, avance y controles. Tocar el texto abre la pantalla completa. */
 @Composable
 private fun MiniPlayer(state: PlaybackState, actions: ScreenActions, applyNavigationPadding: Boolean = true) {

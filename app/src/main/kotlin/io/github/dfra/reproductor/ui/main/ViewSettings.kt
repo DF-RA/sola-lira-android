@@ -26,11 +26,20 @@ enum class AlbumView {
   LIST,
 }
 
+/** Cuándo se ve el nombre de cada apartado en la barra inferior. */
+enum class NavLabels {
+  /** Solo el del apartado en que estás: nombres legibles sin apretar la barra. */
+  SELECTED,
+  ALWAYS,
+  NONE,
+}
+
 /** Cómo quiere el usuario ver la biblioteca. */
 data class ViewOptions(
   val nav: NavStyle = NavStyle.BOTTOM_BAR,
   val density: ListDensity = ListDensity.COMFORTABLE,
   val albums: AlbumView = AlbumView.GRID,
+  val navLabels: NavLabels = NavLabels.SELECTED,
 )
 
 /** Las opciones de vista elegidas, guardadas entre sesiones. */
@@ -51,6 +60,7 @@ object ViewSettings {
         nav = read(prefs.getString("vista_nav", null), defaults.nav),
         density = read(prefs.getString("vista_densidad", null), defaults.density),
         albums = read(prefs.getString("vista_albumes", null), defaults.albums),
+        navLabels = read(prefs.getString("vista_nombres", null), defaults.navLabels),
       )
   }
 
@@ -61,6 +71,7 @@ object ViewSettings {
       .putString("vista_nav", options.nav.name)
       .putString("vista_densidad", options.density.name)
       .putString("vista_albumes", options.albums.name)
+      .putString("vista_nombres", options.navLabels.name)
       .apply()
   }
 }

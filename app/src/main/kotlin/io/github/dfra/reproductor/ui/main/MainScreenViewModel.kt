@@ -30,6 +30,7 @@ enum class LibraryTab {
   GENRES,
   FOLDERS,
   PLAYLISTS,
+  FAVORITES,
 }
 
 /** Pantallas completas que se abren por encima de la biblioteca. */
