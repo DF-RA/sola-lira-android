@@ -52,20 +52,22 @@ fun playlistKey(id: Long) = "playlist:$id"
 private fun Library.songsAt(paths: List<String>): List<Song> = paths.mapNotNull { songsByPath[it] }
 
 fun favoritesGroup(library: Library, favorites: List<String>): SongGroup =
-  SongGroup(key = FAVORITES_KEY, title = null, songs = library.songsAt(favorites))
+  SongGroup(key = FAVORITES_KEY, kind = GroupKind.FAVORITES, title = null, songs = library.songsAt(favorites))
 
 fun playlistGroup(library: Library, playlist: Playlist): SongGroup =
-  SongGroup(key = playlistKey(playlist.id), title = playlist.name, songs = library.songsAt(playlist.paths))
+  SongGroup(key = playlistKey(playlist.id), kind = GroupKind.PLAYLIST, title = playlist.name, songs = library.songsAt(playlist.paths))
 
-/** The group named by [key] with its current content; null if it no longer exists. Playlists are not here: [playlistGroup] builds theirs. */
-fun resolveGroup(key: String, library: Library, data: PlaylistData): SongGroup? =
+/**
+ * The album, artist, genre, folder, hidden or duplicates group named by [key], with its current
+ * content; null if it no longer exists. A playlist or the favorites is never found by its key.
+ */
+fun resolveGroup(key: String, library: Library): SongGroup? =
   when {
-    key == FAVORITES_KEY -> favoritesGroup(library, data.favorites)
     key.startsWith("album:") -> library.albums.firstOrNull { it.key == key }
     key.startsWith("artist:") -> library.artists.firstOrNull { it.key == key }
     key.startsWith("genre:") -> library.genres.firstOrNull { it.key == key }
-    key == HIDDEN_KEY -> SongGroup(key = HIDDEN_KEY, title = null, songs = library.hidden)
-    key == DUPLICATES_KEY -> SongGroup(key = DUPLICATES_KEY, title = null, songs = library.duplicates)
+    key == HIDDEN_KEY -> SongGroup(key = HIDDEN_KEY, kind = GroupKind.HIDDEN, title = null, songs = library.hidden)
+    key == DUPLICATES_KEY -> SongGroup(key = DUPLICATES_KEY, kind = GroupKind.DUPLICATES, title = null, songs = library.duplicates)
     else -> library.folders.firstOrNull { it.key == key }
   }
 

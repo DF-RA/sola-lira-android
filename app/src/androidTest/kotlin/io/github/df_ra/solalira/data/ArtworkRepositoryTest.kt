@@ -30,9 +30,9 @@ class ArtworkRepositoryTest : AppTest() {
   private val cache = ArtCache()
   private val repository = SystemArtworkRepository(context, cache)
 
-  private val chosen = ArtworkRequest(songId = 1, sizePx = LARGE_PX, cacheKey = KEY, customCover = CHOSEN)
-  private val withCover by lazy { ArtworkRequest(songId = songId(WITH_COVER), sizePx = LARGE_PX, cacheKey = KEY) }
-  private val withoutCover by lazy { ArtworkRequest(songId = songId(WITHOUT_COVER), sizePx = LARGE_PX, cacheKey = KEY) }
+  private val chosen = ArtworkRequest(songId = 1, sizePx = LARGE_PX, owner = ALBUM, customCover = CHOSEN)
+  private val withCover by lazy { ArtworkRequest(songId = songId(WITH_COVER), sizePx = LARGE_PX, owner = ALBUM) }
+  private val withoutCover by lazy { ArtworkRequest(songId = songId(WITHOUT_COVER), sizePx = LARGE_PX, owner = ALBUM) }
 
   @After
   fun deleteTestFiles() {
@@ -67,9 +67,9 @@ class ArtworkRepositoryTest : AppTest() {
   }
 
   @Test
-  fun chosenCoverWithNoKey_isReadEachTime_andNeverKept() = runBlocking {
+  fun chosenCoverWithNoOwner_isReadEachTime_andNeverKept() = runBlocking {
     writeCover(CHOSEN)
-    val request = chosen.copy(cacheKey = null)
+    val request = chosen.copy(owner = null)
 
     val first = repository.load(request)
     val second = repository.load(request)
@@ -149,8 +149,8 @@ class ArtworkRepositoryTest : AppTest() {
   fun coverInTheFile_isReadAtTheSizeAsked() = runBlocking {
     assumeEmbeddedCoversCanBeRead()
 
-    val small = repository.load(withCover.copy(sizePx = LARGE_PX, cacheKey = KEY))
-    val large = repository.load(withCover.copy(sizePx = 2 * LARGE_PX, cacheKey = KEY + 1))
+    val small = repository.load(withCover)
+    val large = repository.load(withCover.copy(sizePx = 2 * LARGE_PX))
 
     assertNotNull(small)
     assertNotNull(large)
@@ -171,9 +171,39 @@ class ArtworkRepositoryTest : AppTest() {
   }
 
   @Test
-  fun coverInTheFile_withNoKey_isNeverKept() = runBlocking {
+  fun sameAlbum_atTwoSizes_isKeptAsTwoImages() = runBlocking {
     assumeEmbeddedCoversCanBeRead()
-    val request = withCover.copy(cacheKey = null)
+    val thumbnail = withCover.copy(sizePx = SMALL_PX)
+
+    val small = repository.load(thumbnail)
+    val large = repository.load(withCover)
+
+    assertNotNull(small)
+    assertNotNull(large)
+    assertNotSame(small, large)
+    assertSame(small, repository.cached(thumbnail))
+    assertSame(large, repository.cached(withCover))
+  }
+
+  @Test
+  fun albumAndSong_withTheSameNumber_areNotMixedUp() = runBlocking {
+    assumeEmbeddedCoversCanBeRead()
+    val ofTheSong = withoutCover.copy(owner = SONG)
+
+    assertNotNull(repository.load(withCover))
+
+    assertNull(repository.cached(ofTheSong))
+    assertNull(repository.load(ofTheSong))
+    // The song is the one without a cover: only its own owner is remembered as missing.
+    assertTrue(cache.hasNoArt(ArtKey(SONG, null, LARGE_PX)))
+    assertFalse(cache.hasNoArt(KEY))
+    assertNotNull(repository.cached(withCover))
+  }
+
+  @Test
+  fun coverInTheFile_withNoOwner_isNeverKept() = runBlocking {
+    assumeEmbeddedCoversCanBeRead()
+    val request = withCover.copy(owner = null)
 
     assertNotNull(repository.load(request))
     assertNull(repository.cached(request))
@@ -217,7 +247,9 @@ class ArtworkRepositoryTest : AppTest() {
   }
 
   private companion object {
-    const val KEY = 7L
+    val ALBUM = CoverOwner.Album(7)
+    val SONG = CoverOwner.Song(7)
+    val KEY = ArtKey(ALBUM, null, LARGE_PX)
     const val TEST_PREFIX = "test_"
     const val CHOSEN = "test_chosen.png"
     const val OTHER = "test_other.png"

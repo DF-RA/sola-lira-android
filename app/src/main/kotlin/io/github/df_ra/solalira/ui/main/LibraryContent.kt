@@ -104,7 +104,7 @@ internal fun LibraryContent(
       LibraryTab.PLAYLISTS -> PlaylistsTab(playlistSongs, actions, onDialog)
       LibraryTab.FAVORITES -> {
         if (favoriteSongs.songs.isEmpty()) {
-          Centered { Text(stringResource(R.string.empty_favorites), textAlign = TextAlign.Center) }
+          Centered { Text(stringResource(emptyMessage(favoriteSongs.kind)), textAlign = TextAlign.Center) }
         } else {
           SongList(favoriteSongs.songs, rows)
         }

@@ -388,7 +388,7 @@ internal fun MainScreen(
             SongRows(
               currentSongId = playbackState.currentSongId,
               favorites = playlists.favoritePaths,
-              groupKey = openGroup?.group?.key,
+              kind = openGroup?.group?.kind,
               playlistId = openGroup?.playlist?.id,
               density = view.density,
               actions = actions,
@@ -396,7 +396,7 @@ internal fun MainScreen(
             )
           if (openGroup != null) {
             if (openGroup.group.songs.isEmpty()) {
-              Centered { Text(stringResource(emptyMessage(openGroup.group.key)), textAlign = TextAlign.Center) }
+              Centered { Text(stringResource(emptyMessage(openGroup.group.kind)), textAlign = TextAlign.Center) }
             } else {
               SongList(openGroup.group.songs, rows)
             }

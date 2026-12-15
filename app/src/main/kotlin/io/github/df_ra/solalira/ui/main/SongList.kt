@@ -37,8 +37,8 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.df_ra.solalira.R
-import io.github.df_ra.solalira.data.DUPLICATES_KEY
-import io.github.df_ra.solalira.data.HIDDEN_KEY
+import io.github.df_ra.solalira.data.CoverOwner
+import io.github.df_ra.solalira.data.GroupKind
 import io.github.df_ra.solalira.data.Song
 import io.github.df_ra.solalira.data.ListDensity
 import io.github.df_ra.solalira.data.formatDuration
@@ -47,8 +47,8 @@ import io.github.df_ra.solalira.data.formatDuration
 internal class SongRows(
   val currentSongId: Long?,
   val favorites: Set<String>,
-  /** Key of the open group, if the rows belong to one; it changes the menu options. */
-  val groupKey: String?,
+  /** Kind of the open group, if the rows belong to one; it changes the menu options. */
+  val kind: GroupKind?,
   /** Id of the open playlist, if the rows belong to one. */
   val playlistId: Long?,
   val density: ListDensity,
@@ -106,7 +106,7 @@ private fun SongRow(song: Song, shownSongs: List<Song>, rows: SongRows) {
   val favoriteLabel = stringResource(if (isFavorite) R.string.remove_favorite else R.string.add_favorite)
   val playNextLabel = stringResource(R.string.play_next)
   val addToPlaylistLabel = stringResource(R.string.add_to_playlist_title)
-  val isRegularList = rows.groupKey != HIDDEN_KEY
+  val isRegularList = rows.kind != GroupKind.HIDDEN
   ListItem(
     modifier =
       Modifier.clickable(onClickLabel = playLabel) { actions.onSongClick(song, shownSongs) }
@@ -128,7 +128,7 @@ private fun SongRow(song: Song, shownSongs: List<Song>, rows: SongRows) {
       } else {
         {
           Box(contentAlignment = Alignment.Center) {
-            Thumbnail(song.id, song.albumId, seed = song.album ?: song.title, actions = actions, customCover = song.customCover)
+            Thumbnail(song.id, CoverOwner.Album(song.albumId), seed = song.album ?: song.title, actions = actions, customCover = song.customCover)
             if (isCurrent) NowPlayingBadge()
           }
         }
@@ -211,7 +211,7 @@ private fun SongRow(song: Song, shownSongs: List<Song>, rows: SongRows) {
 private fun SongMenu(song: Song, isFavorite: Boolean, rows: SongRows, close: () -> Unit) {
   val actions = rows.actions
   val playlistId = rows.playlistId
-  if (rows.groupKey == HIDDEN_KEY) {
+  if (rows.kind == GroupKind.HIDDEN) {
     MenuItem(R.string.unhide) { close(); actions.onUnhide(song) }
     MenuItem(R.string.details) { close(); rows.onDialog(LibraryDialog.Details(song)) }
     return
@@ -230,7 +230,7 @@ private fun SongMenu(song: Song, isFavorite: Boolean, rows: SongRows, close: () 
   MenuItem(R.string.details) { close(); rows.onDialog(LibraryDialog.Details(song)) }
   MenuItem(R.string.share) { close(); actions.onShare(song) }
   MenuItem(R.string.hide) { close(); actions.onHide(listOf(song)) }
-  if (rows.groupKey == DUPLICATES_KEY && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+  if (rows.kind == GroupKind.DUPLICATES && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
     MenuItem(R.string.delete_file) { close(); actions.onDeleteFile(song) }
   }
 }

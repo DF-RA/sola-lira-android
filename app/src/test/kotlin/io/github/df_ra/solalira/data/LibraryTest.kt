@@ -171,11 +171,43 @@ class LibraryTest {
   }
 
   @Test
+  fun everyGroupBuilder_putsTheKindOfItsGroup() {
+    val one = song(1, "One").copy(genre = "Rock")
+    val library = Library.from(listOf(one), hidden = listOf(song(2, "Two", folder = "Music/Other")))
+    val data = PlaylistData(favorites = listOf(one.path), playlists = listOf(Playlist(3, "Trip", listOf(one.path))))
+
+    assertEquals(GroupKind.ALBUM, library.albums.single().kind)
+    assertEquals(GroupKind.ARTIST, library.artists.single().kind)
+    assertEquals(GroupKind.GENRE, library.genres.single().kind)
+    assertEquals(GroupKind.FOLDER, library.folders.single().kind)
+    assertEquals(GroupKind.PLAYLIST, playlistGroup(library, data.playlists.single()).kind)
+    assertEquals(GroupKind.FAVORITES, favoritesGroup(library, data.favorites).kind)
+    assertEquals(GroupKind.HIDDEN, resolveGroup(HIDDEN_KEY, library)?.kind)
+    assertEquals(GroupKind.DUPLICATES, resolveGroup(DUPLICATES_KEY, library)?.kind)
+  }
+
+  @Test
+  fun resolveGroup_givesEachKindBackWithItsKey() {
+    val library = Library.from(listOf(song(1, "One").copy(genre = "Rock")))
+    val keys = listOf(library.albums, library.artists, library.genres, library.folders).map { it.single().key }
+
+    assertEquals(
+      listOf(GroupKind.ALBUM, GroupKind.ARTIST, GroupKind.GENRE, GroupKind.FOLDER),
+      keys.map { resolveGroup(it, library)?.kind },
+    )
+  }
+
+  @Test
+  fun resolveGroup_findsNothingForTheFavoritesKey() {
+    assertNull(resolveGroup(FAVORITES_KEY, Library.from(listOf(song(1, "One")))))
+  }
+
+  @Test
   fun group_usesItsFirstSongForItsCover() {
-    val group = SongGroup(key = "a", title = "A", songs = listOf(song(1, "One"), song(2, "Two")))
+    val group = SongGroup(key = "a", kind = GroupKind.ALBUM, title = "A", songs = listOf(song(1, "One"), song(2, "Two")))
 
     assertEquals(1L, group.coverSong?.id)
-    assertNull(SongGroup(key = "b", title = "B", songs = emptyList()).coverSong)
+    assertNull(SongGroup(key = "b", kind = GroupKind.ALBUM, title = "B", songs = emptyList()).coverSong)
   }
 
   @Test
@@ -190,8 +222,8 @@ class LibraryTest {
 
   @Test
   fun group_knowsIfAnySongHasAChosenCover() {
-    val plain = SongGroup(key = "a", title = "A", songs = listOf(song(1, "One")))
-    val covered = SongGroup(key = "b", title = "B", songs = listOf(song(1, "One"), song(2, "Two").copy(customCover = "c.jpg")))
+    val plain = SongGroup(key = "a", kind = GroupKind.ALBUM, title = "A", songs = listOf(song(1, "One")))
+    val covered = SongGroup(key = "b", kind = GroupKind.ALBUM, title = "B", songs = listOf(song(1, "One"), song(2, "Two").copy(customCover = "c.jpg")))
 
     assertFalse(plain.hasCustomCover)
     assertTrue(covered.hasCustomCover)
@@ -200,7 +232,7 @@ class LibraryTest {
   @Test
   fun group_sharesAGenreOnlyIfAllSongsHaveTheSame() {
     fun group(vararg genres: String?) =
-      SongGroup(key = "a", title = "A", songs = genres.mapIndexed { index, genre -> song(index + 1L, "S$index").copy(genre = genre) })
+      SongGroup(key = "a", kind = GroupKind.GENRE, title = "A", songs = genres.mapIndexed { index, genre -> song(index + 1L, "S$index").copy(genre = genre) })
 
     assertEquals("Jazz", group("Jazz", "Jazz").sharedGenre)
     assertNull(group("Jazz", "Rock").sharedGenre)

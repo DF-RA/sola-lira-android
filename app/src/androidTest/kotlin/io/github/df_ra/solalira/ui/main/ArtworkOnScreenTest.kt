@@ -13,13 +13,14 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import io.github.df_ra.solalira.data.AlbumView
 import io.github.df_ra.solalira.data.ArtworkRequest
+import io.github.df_ra.solalira.data.CoverOwner
 import io.github.df_ra.solalira.data.Library
 import io.github.df_ra.solalira.data.Song
 import io.github.df_ra.solalira.data.ViewOptions
+import io.github.df_ra.solalira.playback.PlaybackState
 import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -33,7 +34,7 @@ class ArtworkOnScreenTest : AppTest() {
   private var inGrid by mutableStateOf(true)
 
   /** The activity already set its own content, so the screen under test goes in a view of its own. */
-  private fun show(actions: ScreenActions) {
+  private fun show(actions: ScreenActions, playbackState: PlaybackState = PlaybackState()) {
     rule.runOnUiThread {
       rule.activity.setContentView(
         ComposeView(rule.activity).apply {
@@ -42,6 +43,7 @@ class ArtworkOnScreenTest : AppTest() {
               uiState = MainScreenUiState.Success(Library.from(listOf(song.copy(customCover = cover)))),
               permissionDenied = false,
               onRequestPermission = {},
+              playbackState = playbackState,
               actions = actions,
             )
           }
@@ -115,7 +117,7 @@ class ArtworkOnScreenTest : AppTest() {
   }
 
   @Test
-  fun albumCovers_askForTheChosenCover_inTheGridAndInTheList_underKeysOfTheirOwn() {
+  fun albumCovers_askForTheChosenCover_inTheGridAndInTheList_ofTheAlbumAtEachSize() {
     val requests = mutableListOf<ArtworkRequest>()
     cover = RED
     inGrid = true
@@ -129,10 +131,24 @@ class ArtworkOnScreenTest : AppTest() {
 
     assertEquals(RED, gridCover.customCover)
     assertEquals(RED, listThumbnail.customCover)
-    // The same album at two sizes must not share a place in memory.
-    assertNotNull(gridCover.cacheKey)
-    assertNotNull(listThumbnail.cacheKey)
-    assertNotEquals(gridCover.cacheKey, listThumbnail.cacheKey)
+    // The same album at two sizes: the repository keeps them apart by size.
+    assertEquals(CoverOwner.Album(song.albumId), gridCover.owner)
+    assertEquals(CoverOwner.Album(song.albumId), listThumbnail.owner)
+    assertNotEquals(gridCover.sizePx, listThumbnail.sizePx)
+  }
+
+  @Test
+  fun miniPlayer_asksForTheCoverOfItsSong_notTheOneOfItsAlbum() {
+    val requests = mutableListOf<ArtworkRequest>()
+    show(
+      ScreenActions(loadArtwork = { request -> requests += request; null }),
+      PlaybackState(currentSongId = song.id, title = PLAYING),
+    )
+    rule.waitUntil(TIMEOUT_MS) { requests.any { it.owner == CoverOwner.Song(song.id) } }
+
+    // The row of the list asks for the cover of the album, at the same size.
+    rule.waitUntil(TIMEOUT_MS) { requests.any { it.owner == CoverOwner.Album(song.albumId) } }
+    assertEquals(setOf(THUMBNAIL_PX), requests.map { it.sizePx }.toSet())
   }
 
   /** The albums section, as a grid of covers or as a list. */
@@ -177,10 +193,12 @@ class ArtworkOnScreenTest : AppTest() {
 
   private companion object {
     const val TITLE = "Tinted song"
+    const val PLAYING = "Now playing song"
     const val RED = "red"
     const val BLUE = "blue"
     const val MISSING = "missing"
     const val GRID_COVER_PX = 320
+    const val THUMBNAIL_PX = 144
     val COVERS = mapOf(RED to Color.RED, BLUE to Color.BLUE)
 
     /** A row has 16 dp of margin and then a 48 dp cover. */

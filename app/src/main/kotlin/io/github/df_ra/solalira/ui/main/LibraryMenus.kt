@@ -16,6 +16,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import io.github.df_ra.solalira.R
 import io.github.df_ra.solalira.data.DUPLICATES_KEY
+import io.github.df_ra.solalira.data.GroupKind
 import io.github.df_ra.solalira.data.HIDDEN_KEY
 import io.github.df_ra.solalira.data.Library
 import io.github.df_ra.solalira.data.SongGroup
@@ -67,13 +68,13 @@ internal fun PrivacyPolicyItem(actions: ScreenActions, close: () -> Unit) {
 internal fun GroupMenu(group: SongGroup, actions: ScreenActions, close: () -> Unit, onDialog: (LibraryDialog) -> Unit) {
   if (group.songs.isEmpty()) return
   MenuItem(R.string.shuffle_group) { close(); actions.onShuffleAll(group.songs) }
-  if (group.key.startsWith("album:")) {
+  if (group.kind == GroupKind.ALBUM) {
     MenuItem(R.string.pick_cover) { close(); actions.onPickCover(group.key) }
     if (group.hasCustomCover) {
       MenuItem(R.string.remove_cover) { close(); actions.onRemoveCover(group.songs) }
     }
   }
-  if (group.key != HIDDEN_KEY) {
+  if (group.kind != GroupKind.HIDDEN) {
     MenuItem(R.string.assign_genre) { close(); onDialog(LibraryDialog.Genre(group)) }
     MenuItem(R.string.hide_group) { close(); actions.onHide(group.songs) }
   }

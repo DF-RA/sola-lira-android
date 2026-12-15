@@ -8,6 +8,7 @@ import io.github.df_ra.solalira.data.ArtworkRepository
 import io.github.df_ra.solalira.data.ArtworkRequest
 import io.github.df_ra.solalira.data.CoverStore
 import io.github.df_ra.solalira.data.FAVORITES_KEY
+import io.github.df_ra.solalira.data.GroupKind
 import io.github.df_ra.solalira.data.Library
 import io.github.df_ra.solalira.data.MetaField
 import io.github.df_ra.solalira.data.MetadataData
@@ -85,7 +86,7 @@ data class OpenGroup(val group: SongGroup, val playlist: Playlist? = null)
 data class PlaylistWithSongs(val playlist: Playlist, val group: SongGroup)
 
 /** The favorites before the library has loaded. */
-internal val NO_FAVORITES = SongGroup(key = FAVORITES_KEY, title = null, songs = emptyList())
+internal val NO_FAVORITES = SongGroup(key = FAVORITES_KEY, kind = GroupKind.FAVORITES, title = null, songs = emptyList())
 
 /** The song that is playing, as the library has it, and whether it is a favorite. */
 data class CurrentSong(val song: Song, val isFavorite: Boolean)
@@ -141,7 +142,7 @@ class MainScreenViewModel(
           if (playlist != null) {
             OpenGroup(playlistGroup(library, playlist), playlist)
           } else {
-            resolveGroup(key, library, data)?.let { OpenGroup(it) }
+            resolveGroup(key, library)?.let { OpenGroup(it) }
           }
         }
       }

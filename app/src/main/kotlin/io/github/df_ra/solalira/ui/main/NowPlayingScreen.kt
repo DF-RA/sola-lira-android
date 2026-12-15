@@ -283,7 +283,7 @@ private fun averageColor(bitmap: Bitmap): Color =
 private fun rememberArtwork(songId: Long?, customCover: String?, actions: ScreenActions): Bitmap? {
   var artwork by remember { mutableStateOf<Bitmap?>(null) }
   LaunchedEffect(songId, customCover) {
-    artwork = songId?.let { actions.loadArtwork(ArtworkRequest(it, ARTWORK_PX, cacheKey = null, customCover = customCover)) }
+    artwork = songId?.let { actions.loadArtwork(ArtworkRequest(it, ARTWORK_PX, owner = null, customCover = customCover)) }
   }
   return artwork
 }

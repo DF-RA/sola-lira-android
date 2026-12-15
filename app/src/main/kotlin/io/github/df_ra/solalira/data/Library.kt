@@ -2,9 +2,22 @@ package io.github.df_ra.solalira.data
 
 import java.text.Normalizer
 
-/** A set of songs shown together: an album, an artist or a folder. */
+/** What a [SongGroup] groups. The screens decide by this, not by the text of the key. */
+enum class GroupKind {
+  ALBUM,
+  ARTIST,
+  GENRE,
+  FOLDER,
+  PLAYLIST,
+  FAVORITES,
+  HIDDEN,
+  DUPLICATES,
+}
+
+/** A set of songs shown together: an album, an artist, a genre, a folder, a playlist or one of the lists the app builds. */
 data class SongGroup(
   val key: String,
+  val kind: GroupKind,
   /** Name to show; null when the file does not carry the tag. */
   val title: String?,
   /** Secondary detail: the artist of an album or the path of a folder. */
@@ -79,6 +92,7 @@ internal fun groupAlbums(songs: List<Song>): List<SongGroup> {
       val artists = tracks.map { it.artist }.distinct()
       SongGroup(
         key = key,
+        kind = GroupKind.ALBUM,
         title = tracks.first().album,
         subtitle = artists.singleOrNull(),
         isVariousArtists = artists.size > 1,
@@ -94,6 +108,7 @@ internal fun groupArtists(songs: List<Song>): List<SongGroup> =
     .map { (foldedName, tracks) ->
       SongGroup(
         key = "artist:${foldedName.orEmpty()}",
+        kind = GroupKind.ARTIST,
         title = tracks.first().artist,
         songs = tracks.sortedWith(compareBy<Song> { it.album?.fold() }.then(byTrack)),
       )
@@ -106,6 +121,7 @@ internal fun groupFolders(songs: List<Song>): List<SongGroup> =
     .map { (folder, tracks) ->
       SongGroup(
         key = "folder:$folder",
+        kind = GroupKind.FOLDER,
         title = folder.substringAfterLast('/').ifEmpty { null },
         subtitle = folder.substringBeforeLast('/', "").ifEmpty { null },
         songs = tracks.sortedBy { it.title.fold() },
@@ -119,6 +135,7 @@ internal fun groupGenres(songs: List<Song>): List<SongGroup> =
     .map { (foldedName, tracks) ->
       SongGroup(
         key = "genre:${foldedName.orEmpty()}",
+        kind = GroupKind.GENRE,
         title = tracks.first().genre,
         songs = tracks.sortedWith(compareBy<Song>({ it.artist?.fold() }, { it.album?.fold() }).then(byTrack)),
       )

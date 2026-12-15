@@ -12,15 +12,22 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+/** Whose cover it is: the cover of an album or the cover of one song. */
+sealed interface CoverOwner {
+  data class Album(val id: Long) : CoverOwner
+
+  data class Song(val id: Long) : CoverOwner
+}
+
 /**
  * A cover to show: the file named [customCover] or else the image inside the file of [songId],
- * read at [sizePx]. It is kept in memory by [cacheKey], or by its name and size if it is a chosen
- * cover; with no [cacheKey] it is read every time.
+ * read at [sizePx]. It is kept in memory by [owner] and size, or by its name and size if it is a
+ * chosen cover; with no [owner] it is read every time.
  */
 data class ArtworkRequest(
   val songId: Long,
   val sizePx: Int,
-  val cacheKey: Long? = null,
+  val owner: CoverOwner? = null,
   val customCover: String? = null,
 )
 
@@ -36,26 +43,29 @@ interface ArtworkRepository {
   fun forgetMissing()
 }
 
+/** What an image in memory is told apart by: a chosen cover by its file name, any other by its owner; both with the size. */
+internal data class ArtKey(val owner: CoverOwner?, val chosen: String?, val sizePx: Int)
+
 /**
  * Covers already read, by key, with a fixed memory cap: when full it evicts the least recently
  * used ones. It also remembers the keys found to have no cover so they are not read again.
  */
 internal class ArtCache {
   private val bitmaps =
-    object : LruCache<Long, Bitmap>(MAX_BYTES) {
-      override fun sizeOf(key: Long, value: Bitmap): Int = value.byteCount
+    object : LruCache<ArtKey, Bitmap>(MAX_BYTES) {
+      override fun sizeOf(key: ArtKey, value: Bitmap): Int = value.byteCount
     }
-  private val withoutArt: MutableSet<Long> = Collections.synchronizedSet(HashSet())
+  private val withoutArt: MutableSet<ArtKey> = Collections.synchronizedSet(HashSet())
 
-  fun get(key: Long): Bitmap? = bitmaps.get(key)
+  fun get(key: ArtKey): Bitmap? = bitmaps.get(key)
 
-  fun put(key: Long, bitmap: Bitmap) {
+  fun put(key: ArtKey, bitmap: Bitmap) {
     bitmaps.put(key, bitmap)
   }
 
-  fun hasNoArt(key: Long): Boolean = key in withoutArt
+  fun hasNoArt(key: ArtKey): Boolean = key in withoutArt
 
-  fun markNoArt(key: Long) {
+  fun markNoArt(key: ArtKey) {
     withoutArt += key
   }
 
@@ -69,12 +79,8 @@ internal class ArtCache {
   }
 }
 
-/** Reads with a key are few at a time, for the whole app, so scrolling the list fast does not overload the disk. */
+/** Reads of covers with an owner are few at a time, for the whole app, so scrolling the list fast does not overload the disk. */
 private val keyedReads: CoroutineDispatcher = Dispatchers.IO.limitedParallelism(2)
-
-/** Cache key of a chosen cover, at a given size; far from the real album ids. */
-private fun customCoverKey(name: String, sizePx: Int): Long =
-  (1L shl 61) or ((name.hashCode().toLong() and 0xFFFFFFFFL) shl 12) or sizePx.toLong()
 
 /**
  * Reads the image of a request: from the file of a chosen cover, or from the song file through
@@ -83,9 +89,9 @@ private fun customCoverKey(name: String, sizePx: Int): Long =
 internal class SystemArtworkRepository(context: Context, private val cache: ArtCache = ArtCache.shared) : ArtworkRepository {
   private val appContext = context.applicationContext
 
-  private fun keyOf(request: ArtworkRequest): Long? {
-    val cacheKey = request.cacheKey ?: return null
-    return request.customCover?.let { customCoverKey(it, request.sizePx) } ?: cacheKey
+  private fun keyOf(request: ArtworkRequest): ArtKey? {
+    val owner = request.owner ?: return null
+    return if (request.customCover != null) ArtKey(null, request.customCover, request.sizePx) else ArtKey(owner, null, request.sizePx)
   }
 
   override fun cached(request: ArtworkRequest): Bitmap? = keyOf(request)?.let(cache::get)
@@ -117,8 +123,8 @@ internal class SystemArtworkRepository(context: Context, private val cache: ArtC
 
   override fun forgetMissing() = cache.forgetMissing()
 
-  /** The large cover has no key and is read at once, so it does not wait behind the thumbnails. */
-  private fun dispatcherFor(key: Long?): CoroutineDispatcher = if (key == null) Dispatchers.IO else keyedReads
+  /** A cover with no owner is read at once, so it does not wait behind the thumbnails. */
+  private fun dispatcherFor(key: ArtKey?): CoroutineDispatcher = if (key == null) Dispatchers.IO else keyedReads
 
   /** Reads a chosen cover, scaled down to the requested size so no extra memory is spent. */
   private fun decodeCustomCover(name: String, sizePx: Int): Bitmap? =

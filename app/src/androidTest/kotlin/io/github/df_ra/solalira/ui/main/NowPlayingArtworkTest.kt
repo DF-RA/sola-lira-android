@@ -85,7 +85,7 @@ class NowPlayingArtworkTest : AppTest() {
   }
 
   @Test
-  fun largeCover_asksForTheChosenCover_withNoKeyAndAtTheLargeSize_andFollowsItsChange() {
+  fun largeCover_asksForTheChosenCover_withNoOwnerAndAtTheLargeSize_andFollowsItsChange() {
     val requests = mutableListOf<ArtworkRequest>()
     chosenCover = RED_NAME
     show(ScreenActions(loadArtwork = { request -> requests += request; request.customCover?.let { COVERS[it] }?.let { flatBitmap(it) } }))
@@ -96,7 +96,7 @@ class NowPlayingArtworkTest : AppTest() {
     rule.waitUntil(TIMEOUT_MS) { isClose(Color.BLUE) }
 
     assertEquals(listOf(RED_NAME, BLUE_NAME), requests.map { it.customCover })
-    assertTrue("The large cover is asked with no key", requests.all { it.cacheKey == null })
+    assertTrue("The large cover is asked with no owner", requests.all { it.owner == null })
     // Larger than the thumbnails (144 px) and the covers of the grid (320 px).
     assertTrue("The large cover is asked small: ${requests.map { it.sizePx }}", requests.all { it.sizePx > LARGEST_OTHER_COVER_PX })
   }

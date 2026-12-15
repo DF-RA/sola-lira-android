@@ -27,17 +27,21 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.df_ra.solalira.R
-import io.github.df_ra.solalira.data.DUPLICATES_KEY
-import io.github.df_ra.solalira.data.FAVORITES_KEY
-import io.github.df_ra.solalira.data.HIDDEN_KEY
+import io.github.df_ra.solalira.data.CoverOwner
+import io.github.df_ra.solalira.data.GroupKind
 import io.github.df_ra.solalira.data.SongGroup
 
-internal fun emptyMessage(groupKey: String): Int =
-  when (groupKey) {
-    FAVORITES_KEY -> R.string.empty_favorites
-    HIDDEN_KEY -> R.string.empty_hidden
-    DUPLICATES_KEY -> R.string.empty_duplicates
-    else -> R.string.empty_playlist
+internal fun emptyMessage(kind: GroupKind): Int =
+  when (kind) {
+    GroupKind.FAVORITES -> R.string.empty_favorites
+    GroupKind.HIDDEN -> R.string.empty_hidden
+    GroupKind.DUPLICATES -> R.string.empty_duplicates
+    // Albums, artists, genres and folders exist because they have songs; only a playlist can be empty.
+    GroupKind.ALBUM,
+    GroupKind.ARTIST,
+    GroupKind.GENRE,
+    GroupKind.FOLDER,
+    GroupKind.PLAYLIST -> R.string.empty_playlist
   }
 
 /** Name of a group, with the text that matches its type when it has none of its own. */
@@ -45,14 +49,16 @@ internal fun emptyMessage(groupKey: String): Int =
 internal fun groupTitle(group: SongGroup): String =
   group.title
     ?: stringResource(
-      when {
-        group.key == FAVORITES_KEY -> R.string.favorites
-        group.key == HIDDEN_KEY -> R.string.hidden_files
-        group.key == DUPLICATES_KEY -> R.string.duplicates
-        group.key.startsWith("album:") -> R.string.unknown_album
-        group.key.startsWith("artist:") -> R.string.unknown_artist
-        group.key.startsWith("genre:") -> R.string.unknown_genre
-        else -> R.string.unknown_folder
+      when (group.kind) {
+        GroupKind.FAVORITES -> R.string.favorites
+        GroupKind.HIDDEN -> R.string.hidden_files
+        GroupKind.DUPLICATES -> R.string.duplicates
+        GroupKind.ALBUM -> R.string.unknown_album
+        GroupKind.ARTIST -> R.string.unknown_artist
+        GroupKind.GENRE -> R.string.unknown_genre
+        // A playlist always has a name, so this branch is only for the folders.
+        GroupKind.FOLDER,
+        GroupKind.PLAYLIST -> R.string.unknown_folder
       }
     )
 
@@ -98,7 +104,7 @@ internal fun GroupList(
       val detail =
         when {
           group.isVariousArtists -> stringResource(R.string.various_artists)
-          group.key.startsWith("album:") -> group.subtitle ?: stringResource(R.string.unknown_artist)
+          group.kind == GroupKind.ALBUM -> group.subtitle ?: stringResource(R.string.unknown_artist)
           else -> group.subtitle
         }
       val first = group.coverSong
@@ -110,7 +116,7 @@ internal fun GroupList(
         leading =
           when {
             showArt && first != null ->
-              ({ Thumbnail(first.id, first.albumId, seed = first.album ?: first.title, actions = actions, customCover = first.customCover) })
+              ({ Thumbnail(first.id, CoverOwner.Album(first.albumId), seed = first.album ?: first.title, actions = actions, customCover = first.customCover) })
             icon != null -> ({ GroupIcon(icon) })
             else -> null
           },

@@ -28,6 +28,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.df_ra.solalira.R
+import io.github.df_ra.solalira.data.CoverOwner
 import io.github.df_ra.solalira.playback.PlaybackState
 import kotlinx.coroutines.delay
 
@@ -64,9 +65,8 @@ internal fun MiniPlayer(
               .padding(vertical = 8.dp),
           verticalAlignment = Alignment.CenterVertically,
         ) {
-          // The negative key avoids clashing with a real album id in the cover cache.
           state.currentSongId?.let {
-            Thumbnail(songId = it, albumId = -it - 1, seed = state.album ?: state.title, actions = actions, customCover = customCover)
+            Thumbnail(songId = it, owner = CoverOwner.Song(it), seed = state.album ?: state.title, actions = actions, customCover = customCover)
           }
           Column(modifier = Modifier.padding(start = 12.dp)) {
             Text(

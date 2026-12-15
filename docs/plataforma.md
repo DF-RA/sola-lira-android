@@ -25,6 +25,11 @@ MVVM con los datos en un solo sentido: el estado baja a la pantalla y los toques
   - Los estados son la búsqueda, el grupo abierto con su lista, las favoritas, las listas con sus canciones, y la canción actual con su marca de favorita.
   - La búsqueda, las favoritas, las listas y la canción actual combinan solo lo que necesitan: un cambio del reproductor no repite la búsqueda y marcar una favorita no rehace las listas. El grupo abierto también sigue a todas las listas, porque puede ser una.
   - Los modelos de `data/` ofrecen lo ya calculado (`Library.genreNames`, `SongGroup.sharedGenre`, `Song.bitrateKbps`, `Song.sizeText`); la vista solo lo lee, y el texto «desconocido» lo pone ella.
+- **Tipo de grupo.**
+  - `SongGroup.kind` (`GroupKind`: álbum, artista, género, carpeta, lista, favoritas, ocultas y duplicadas) es un parámetro obligatorio que pone quien construye el grupo: `data/`, y el ViewModel para las favoritas de antes de cargar la biblioteca (`NO_FAVORITES`).
+  - La vista decide por el tipo qué mostrar: el nombre «desconocido», el mensaje de lista vacía y las opciones de los menús. Donde elige entre varios tipos usa un `when` completo sin `else`, que no compila hasta tratar un tipo nuevo. Nunca lee el texto de la clave.
+  - La clave es lo que se guarda y con lo que se navega (`onGroupClick`, `SavedStateHandle`), y no cambia. Los menús que abren «Duplicadas» y «Ocultas» pasan su clave.
+  - `resolveGroup` no devuelve las favoritas: se muestran como sección, nunca como grupo abierto por clave.
 - **Quién monta las dependencias:** `ViewModelFactories.kt`. La vista y `MainActivity` piden el ViewModel a esa fábrica y no construyen repositorios.
 - **Ajustes (tema y vista): un solo estado por proceso.**
   - `PreferencesSettingsRepository.shared` devuelve siempre el mismo objeto, que se crea la primera vez que se pide.
@@ -42,6 +47,8 @@ MVVM con los datos en un solo sentido: el estado baja a la pantalla y los toques
 - **Consultas aceptadas:**
   - La posición de la canción y la cola se preguntan a través del ViewModel en vez de llegar como estado.
   - Las carátulas, igual: se piden por tamaño y según se desplaza la lista, y una imagen no es estado que se comparta; por eso `ScreenActions` tiene `cachedArtwork` y `loadArtwork`, y el ViewModel puede nombrar `Bitmap`.
+  - La vista pide una carátula con `ArtworkRequest`: la canción, el tamaño, de quién es (`CoverOwner.Album` o `CoverOwner.Song`) y el nombre de la elegida, si hay. La clave de memoria la forma `ArtworkRepository` con eso: dueño y tamaño, o nombre y tamaño si es una elegida.
+  - Una petición sin dueño se lee siempre y no se guarda: es la carátula grande de «Reproduciendo». Las filas y la cuadrícula piden la carátula de su álbum; el reproductor pequeño, la de su canción.
   - El corazón de cada fila (`song.path in rows.favorites`) es una consulta a un conjunto ya hecho (`PlaylistData.favoritePaths`): pasarlo hecho a cada fila obligaría a rehacer las listas con cada favorita.
   - La marca de «sonando» de cada fila (`song.id == rows.currentSongId`) es del mismo tipo: una comparación con un dato ya hecho.
   - Consecuencia aceptada: los estados calculados pueden llegar un fotograma después que `uiState`.

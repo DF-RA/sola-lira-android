@@ -8,6 +8,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import io.github.df_ra.solalira.data.ArtworkRepository
 import io.github.df_ra.solalira.data.ArtworkRequest
+import io.github.df_ra.solalira.data.CoverOwner
 import io.github.df_ra.solalira.data.FAVORITES_KEY
 import io.github.df_ra.solalira.data.CoverStore
 import io.github.df_ra.solalira.data.Library
@@ -19,6 +20,7 @@ import io.github.df_ra.solalira.data.PlaylistData
 import io.github.df_ra.solalira.data.PlaylistRepository
 import io.github.df_ra.solalira.data.Song
 import io.github.df_ra.solalira.data.SongRepository
+import io.github.df_ra.solalira.data.favoritesGroup
 import io.github.df_ra.solalira.data.formatDuration
 import io.github.df_ra.solalira.data.movedIndex
 import io.github.df_ra.solalira.data.playlistGroup
@@ -318,7 +320,7 @@ class MainScreenViewModelTest {
   fun cachedArtwork_andLoadArtwork_askTheRepository() = runTest {
     val artwork = FakeArtwork()
     val viewModel = viewModel(artwork = artwork)
-    val request = ArtworkRequest(songId = 1, sizePx = 144, cacheKey = 10)
+    val request = ArtworkRequest(songId = 1, sizePx = 144, owner = CoverOwner.Album(10))
 
     viewModel.cachedArtwork(request)
     viewModel.loadArtwork(request)
@@ -917,23 +919,23 @@ class MainScreenViewModelTest {
   }
 
   @Test
-  fun resolveGroup_followsStoredOrder_andSkipsFilesThatAreGone() {
+  fun favoritesAndPlaylistGroups_followStoredOrder_andSkipFilesThatAreGone() {
     val library = Library.from(SAMPLE)
     val data =
       PlaylistData(
         favorites = listOf("Music/b.mp3", "Music/deleted.mp3"),
         playlists = listOf(Playlist(7, "Trip", listOf("Music/b.mp3", "Music/a.mp3"))),
       )
-    assertEquals(listOf(2L), resolveGroup(FAVORITES_KEY, library, data)?.songs?.map { it.id })
+    assertEquals(listOf(2L), favoritesGroup(library, data.favorites).songs.map { it.id })
     assertEquals(listOf(2L, 1L), playlistGroup(library, data.playlists.single()).songs.map { it.id })
-    assertEquals("Album", resolveGroup(ALBUM_KEY, library, data)?.title)
   }
 
   @Test
-  fun resolveGroup_findsAFolderByItsKey_andNothingForAnUnknownOne() {
+  fun resolveGroup_findsAnAlbumOrAFolderByItsKey_andNothingForAnUnknownOne() {
     val library = Library.from(SAMPLE)
-    assertEquals(library.songs.toSet(), resolveGroup("folder:Music", library, PlaylistData())?.songs?.toSet())
-    assertNull(resolveGroup("folder:", library, PlaylistData()))
+    assertEquals("Album", resolveGroup(ALBUM_KEY, library)?.title)
+    assertEquals(library.songs.toSet(), resolveGroup("folder:Music", library)?.songs?.toSet())
+    assertNull(resolveGroup("folder:", library))
   }
 
   @Test

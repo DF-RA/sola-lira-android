@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.df_ra.solalira.R
 import io.github.df_ra.solalira.data.ArtworkRequest
+import io.github.df_ra.solalira.data.CoverOwner
 
 private const val THUMBNAIL_PX = 144
 
@@ -58,14 +59,14 @@ internal fun ArtPlaceholder(seed: String, modifier: Modifier = Modifier, corner:
 }
 
 /**
- * Cover of a song or album, read at [sizePx] and cached under [cacheKey]. With no cover (or on a
- * phone older than Android 10) it shows a gradient specific to [seed]. It is decorative: the
- * screen reader ignores it.
+ * Cover of a song or album, read at [sizePx]. It is kept in memory by [owner] and size, or by the
+ * name of [customCover] and size. With no cover (or on a phone older than Android 10) it shows a
+ * gradient specific to [seed]. It is decorative: the screen reader ignores it.
  */
 @Composable
 internal fun Art(
   songId: Long,
-  cacheKey: Long,
+  owner: CoverOwner,
   seed: String,
   sizePx: Int,
   actions: ScreenActions,
@@ -75,7 +76,7 @@ internal fun Art(
   /** Cover chosen by the user; if present, it wins over the one in the file. */
   customCover: String? = null,
 ) {
-  val request = ArtworkRequest(songId, sizePx, cacheKey, customCover)
+  val request = ArtworkRequest(songId, sizePx, owner, customCover)
   // What is already in memory for this request shows in its first frame; the image of the
   // previous request never does, whatever it takes to read the new one.
   val inMemory = remember(request) { actions.cachedArtwork(request) }
@@ -98,19 +99,16 @@ internal fun Art(
 @Composable
 internal fun Thumbnail(
   songId: Long,
-  albumId: Long,
+  owner: CoverOwner,
   seed: String,
   actions: ScreenActions,
   modifier: Modifier = Modifier,
   customCover: String? = null,
 ) {
-  Art(songId, cacheKey = albumId, seed = seed, sizePx = THUMBNAIL_PX, actions = actions, modifier = modifier.size(48.dp), customCover = customCover)
+  Art(songId, owner = owner, seed = seed, sizePx = THUMBNAIL_PX, actions = actions, modifier = modifier.size(48.dp), customCover = customCover)
 }
 
 private const val COVER_PX = 320
-
-/** Separate cache key for the medium covers, far from the real album ids. */
-private const val COVER_KEY_BASE = Long.MIN_VALUE / 2
 
 /** Medium cover for the album grid; the size comes from [modifier]. */
 @Composable
@@ -124,7 +122,7 @@ internal fun Cover(
 ) {
   Art(
     songId,
-    cacheKey = COVER_KEY_BASE + albumId,
+    owner = CoverOwner.Album(albumId),
     seed = seed,
     sizePx = COVER_PX,
     actions = actions,
