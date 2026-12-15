@@ -1,0 +1,18 @@
+{
+  "opensOnSongs_andEverySectionShowsItsContent": "Abre en Canciones y cada sección muestra lo suyo",
+  "explore_opensAFolder_andGoesBack": "Explorar: abre una carpeta y vuelve",
+  "music_isViewedByAlbumArtistAndGenre": "Ver la música por álbum, artista y género",
+  "tappingASong_playsIt_andTheControlsWork": "Reproducir: pausa, siguiente, anterior, aleatorio y repetir",
+  "speed_changesFromThePlayer_andTheMenuShowsIt": "Cambiar la velocidad y volver a la normal",
+  "playlist_isCreated_takesASong_andIsDeleted": "Lista: crearla, agregar una canción y eliminarla",
+  "favorite_isAdded_andRemoved": "Favoritas: agregar y quitar",
+  "search_findsASong_andSaysWhenThereIsNone": "Buscar: con resultado y sin resultado",
+  "hiddenSong_leavesTheLibrary_andComesBack": "Ocultar una canción y recuperarla",
+  "editedTitle_isShownInTheLibrary": "Editar el título de una canción",
+  "sleepTimer_isTurnedOn_andOff": "Temporizador: encender y apagar",
+  "everyScreen": "Capturas de todas las pantallas",
+  "songs_areListed": "La lista muestra las canciones",
+  "App language": "Idioma de la app",
+  "DID NOT BOOT": "el emulador no arrancó",
+  "could not install": "no se pudo instalar la app"
+}

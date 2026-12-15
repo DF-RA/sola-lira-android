@@ -30,6 +30,7 @@ enum class LibraryTab {
   ALBUMS,
   ARTISTS,
   GENRES,
+  FOLDERS,
   PLAYLISTS,
   FAVORITES,
 }
@@ -48,7 +49,7 @@ enum class Overlay {
 data class Browsing(
   val tab: LibraryTab = LibraryTab.SONGS,
   val query: String = "",
-  /** Key of the open album, artist, genre or playlist; null on the tabs. */
+  /** Key of the open album, artist, genre, folder or playlist; null on the tabs. */
   val openKey: String? = null,
   val overlay: Overlay? = null,
   /** Last way of viewing the music that was chosen: by song, album, artist or genre. */

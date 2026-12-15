@@ -135,8 +135,8 @@ class MainScreenViewModelTest {
   }
 
   @Test
-  fun sections_areTheMusicViewsPlaylistsAndFavorites_andTheAppOpensOnSongs() {
-    assertEquals(MUSIC_TABS + listOf(LibraryTab.PLAYLISTS, LibraryTab.FAVORITES), LibraryTab.entries)
+  fun sections_areTheMusicViewsFoldersPlaylistsAndFavorites_andTheAppOpensOnSongs() {
+    assertEquals(MUSIC_TABS + listOf(LibraryTab.FOLDERS, LibraryTab.PLAYLISTS, LibraryTab.FAVORITES), LibraryTab.entries)
     assertEquals(LibraryTab.SONGS, viewModel().browsing.value.tab)
     assertEquals(LibraryTab.SONGS, viewModel().browsing.value.musicTab)
   }
@@ -333,9 +333,9 @@ class MainScreenViewModelTest {
   }
 
   @Test
-  fun resolveGroup_withAKeyOfTheRemovedFoldersSection_findsNothing() {
+  fun resolveGroup_findsAFolderByItsKey_andNothingForAnUnknownOne() {
     val library = Library.from(SAMPLE)
-    assertNull(resolveGroup("folder:Music", library, PlaylistData()))
+    assertEquals(library.songs.toSet(), resolveGroup("folder:Music", library, PlaylistData())?.songs?.toSet())
     assertNull(resolveGroup("folder:", library, PlaylistData()))
   }
 

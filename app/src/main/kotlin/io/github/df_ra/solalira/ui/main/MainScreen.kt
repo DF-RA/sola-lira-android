@@ -637,6 +637,7 @@ private fun LibraryContent(
         }
       LibraryTab.ARTISTS -> GroupList(library.artists, actions, onDialog, icon = R.drawable.ic_person)
       LibraryTab.GENRES -> GroupList(library.genres, actions, onDialog, icon = R.drawable.ic_label)
+      LibraryTab.FOLDERS -> GroupList(library.folders, actions, onDialog, icon = R.drawable.ic_folder)
       LibraryTab.PLAYLISTS -> PlaylistsTab(library, playlists, actions, onDialog)
       LibraryTab.FAVORITES -> {
         val favorites = remember(library, playlists.favorites) { favoritesGroup(library, playlists) }
@@ -668,20 +669,24 @@ private val LibraryTab.iconRes: Int
       LibraryTab.ALBUMS -> R.drawable.ic_album
       LibraryTab.ARTISTS -> R.drawable.ic_person
       LibraryTab.GENRES -> R.drawable.ic_label
+      LibraryTab.FOLDERS -> R.drawable.ic_explore
       LibraryTab.PLAYLISTS -> R.drawable.ic_queue_music
       LibraryTab.FAVORITES -> R.drawable.ic_favorite
     }
 
 /**
- * Main navigation at the bottom of the screen, within thumb reach. Three sections: the music,
- * Playlists and Favorites. The music one holds the four ways of viewing it; tapping it while
- * already in it opens, upwards, the menu to switch between them.
+ * Main navigation at the bottom of the screen, within thumb reach. Four sections: Explore
+ * (folders), the music, Playlists and Favorites. The music one holds the four ways of viewing
+ * it; tapping it while already in it opens, upwards, the menu to switch between them.
  */
 @Composable
 private fun LibraryNavigationBar(browsing: Browsing, labels: NavLabels, musicMenu: MusicMenu, actions: ScreenActions) {
   var isMusicMenuOpen by remember { mutableStateOf(false) }
   val isInMusic = browsing.tab in MUSIC_TABS
   NavigationBar {
+    NavItem(LibraryTab.FOLDERS, R.string.nav_explore, browsing.tab == LibraryTab.FOLDERS, labels) {
+      actions.onTabSelected(LibraryTab.FOLDERS)
+    }
     // The music: goes to the last view used; if you are already in it, opens the views menu.
     NavItem(
       tab = browsing.musicTab,
@@ -769,6 +774,7 @@ private val LibraryTab.labelRes: Int
       LibraryTab.ALBUMS -> R.string.tab_albums
       LibraryTab.ARTISTS -> R.string.tab_artists
       LibraryTab.GENRES -> R.string.tab_genres
+      LibraryTab.FOLDERS -> R.string.tab_folders
       LibraryTab.PLAYLISTS -> R.string.tab_playlists
       LibraryTab.FAVORITES -> R.string.favorites
     }
@@ -784,7 +790,8 @@ private fun groupTitle(group: SongGroup): String =
         group.key == DUPLICATES_KEY -> R.string.duplicates
         group.key.startsWith("album:") -> R.string.unknown_album
         group.key.startsWith("artist:") -> R.string.unknown_artist
-        else -> R.string.unknown_genre
+        group.key.startsWith("genre:") -> R.string.unknown_genre
+        else -> R.string.unknown_folder
       }
     )
 

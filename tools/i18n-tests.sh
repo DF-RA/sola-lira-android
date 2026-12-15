@@ -499,7 +499,7 @@ class Combo:
 
     def s01_library(self):
         st = self.st
-        self.capture("01_library", must=[st[k] for k in ("app_name", "tab_songs", "tab_playlists", "favorites", "search_hint", "more_options")])
+        self.capture("01_library", must=[st[k] for k in ("app_name", "nav_explore", "tab_songs", "tab_playlists", "favorites", "search_hint", "more_options")])
 
     def s02_03_music(self):
         st = self.st
@@ -645,6 +645,8 @@ class Combo:
                 self.capture("13_new_playlist", must=[st["new_playlist"], st["create"], st["cancel"]])
         if self.go_home() and self.tap_expect(st["favorites"], st["empty_favorites"], pick="bottom"):
             self.capture("14_favorites_empty", must=[st["empty_favorites"]])
+        if self.go_home() and self.tap_expect(st["nav_explore"], st["nav_explore"], pick="bottom"):
+            self.capture("15_explore")
 
     def run(self):
         st = self.st

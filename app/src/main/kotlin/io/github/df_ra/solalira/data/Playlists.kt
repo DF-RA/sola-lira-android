@@ -71,7 +71,7 @@ fun resolveGroup(key: String, library: Library, data: PlaylistData): SongGroup? 
     key.startsWith("genre:") -> library.genres.firstOrNull { it.key == key }
     key == HIDDEN_KEY -> SongGroup(key = HIDDEN_KEY, title = null, songs = library.hidden)
     key == DUPLICATES_KEY -> SongGroup(key = DUPLICATES_KEY, title = null, songs = library.duplicates)
-    else -> null
+    else -> library.folders.firstOrNull { it.key == key }
   }
 
 /** New position of an item when moved [delta] places within a list of [size]. */

@@ -3,6 +3,7 @@
     <string name="tab_songs">Canciones</string>
     <string name="tab_albums">Álbumes</string>
     <string name="tab_artists">Artistas</string>
+    <string name="tab_folders">Carpetas</string>
     <string name="tab_genres">Géneros</string>
     <string name="unknown_genre">Género desconocido</string>
     <string name="unknown_value">Desconocido</string>
@@ -93,6 +94,7 @@
     </plurals>
     <string name="unknown_artist">Artista desconocido</string>
     <string name="unknown_album">Álbum desconocido</string>
+    <string name="unknown_folder">Carpeta raíz</string>
     <string name="various_artists">Varios artistas</string>
     <string name="search_hint">Buscar en tu música</string>
     <string name="search_hint_short">Buscar</string>
@@ -105,6 +107,7 @@
         <item quantity="one">%d segundo</item>
         <item quantity="other">%d segundos</item>
     </plurals>
+    <string name="nav_explore">Explorar</string>
     <string name="view_music_menu">Menú de canciones, álbumes, artistas y géneros</string>
     <string name="view_music_menu_tap">Se abre con cada toque</string>
     <string name="view_music_menu_tap_note">Cada toque en la sección abre el menú</string>
@@ -114,7 +117,7 @@
     <string name="view_labels_selected">Solo la sección activa</string>
     <string name="view_labels_selected_note">Solo íconos, más el nombre de la sección actual</string>
     <string name="view_labels_always">Siempre</string>
-    <string name="view_labels_always_note">Ícono y nombre en las tres secciones</string>
+    <string name="view_labels_always_note">Ícono y nombre en las cuatro secciones</string>
     <string name="change_music_view">Cambiar entre canciones, álbumes, artistas y géneros</string>
     <string name="selected">Seleccionado</string>
     <string name="view_labels_none">Nunca</string>

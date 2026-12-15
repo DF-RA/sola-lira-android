@@ -20,9 +20,10 @@ android {
     applicationId = "io.github.df_ra.solalira"
     minSdk = 26
     targetSdk = 36
-    versionCode = 3
+    versionCode = 4
     // Format x.y.z: z for fixes and very small changes, y for new features, x for breaking changes.
-    versionName = "1.1.1"
+    versionName = "1.2.0"
+    testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
 
   signingConfigs {

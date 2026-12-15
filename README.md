@@ -4,7 +4,7 @@ Sola Lira is an ad-free music player for Android that plays the audio files stor
 
 ## Features
 
-- Library by songs, albums, artists and genres, with search.
+- Library by songs, albums, artists, genres and folders, with search.
 - Playlists and favorites.
 - Playback queue that can be reordered and is restored the next time the app opens.
 - Shuffle and repeat (all or one song).
@@ -49,6 +49,7 @@ Without that file the release build is produced unsigned.
 
 ## Test scripts
 
+- `tools/ui-tests.sh` runs the instrumented tests (`app/src/androidTest`, with Compose Test) on several Android versions at once, on every screen size and in both languages. It opens a window with the progress, explains the failures and collects screenshots. The emulators stay on for the next run; `--stop` turns them off.
 - `tools/emulator-tests.sh` walks through the app on emulators of several Android versions and screen sizes, and saves screenshots and a summary.
 - `tools/i18n-tests.sh` goes through the screens in English and Spanish and checks that the expected texts are shown.
 

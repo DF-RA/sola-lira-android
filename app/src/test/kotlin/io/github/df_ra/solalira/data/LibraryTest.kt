@@ -79,6 +79,13 @@ class LibraryTest {
   }
 
   @Test
+  fun folders_useLastSegmentAsTitleAndParentAsSubtitle() {
+    val folders = groupFolders(listOf(song(1, "A", folder = "Music/Test/Jazz"), song(2, "B", folder = "")))
+    assertEquals(listOf("Jazz", null), folders.map { it.title })
+    assertEquals("Music/Test", folders.first().subtitle)
+  }
+
+  @Test
   fun genres_mergeCaseAndAccents_andUnknownGoesLast() {
     val songs =
       listOf(

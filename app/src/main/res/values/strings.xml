@@ -3,6 +3,7 @@
     <string name="tab_songs">Songs</string>
     <string name="tab_albums">Albums</string>
     <string name="tab_artists">Artists</string>
+    <string name="tab_folders">Folders</string>
     <string name="tab_genres">Genres</string>
     <string name="unknown_genre">Unknown genre</string>
     <string name="unknown_value">Unknown</string>
@@ -93,6 +94,7 @@
     </plurals>
     <string name="unknown_artist">Unknown artist</string>
     <string name="unknown_album">Unknown album</string>
+    <string name="unknown_folder">Root folder</string>
     <string name="various_artists">Various artists</string>
     <string name="search_hint">Search your music</string>
     <string name="search_hint_short">Search</string>
@@ -105,6 +107,7 @@
         <item quantity="one">%d second</item>
         <item quantity="other">%d seconds</item>
     </plurals>
+    <string name="nav_explore">Explore</string>
     <string name="view_music_menu">Menu for songs, albums, artists and genres</string>
     <string name="view_music_menu_tap">Opens on every tap</string>
     <string name="view_music_menu_tap_note">Tapping the section always opens the menu</string>
@@ -114,7 +117,7 @@
     <string name="view_labels_selected">Active section only</string>
     <string name="view_labels_selected_note">Icons only, plus the name of the current section</string>
     <string name="view_labels_always">Always</string>
-    <string name="view_labels_always_note">Icon and name in all three sections</string>
+    <string name="view_labels_always_note">Icon and name in all four sections</string>
     <string name="change_music_view">Switch between songs, albums, artists and genres</string>
     <string name="selected">Selected</string>
     <string name="view_labels_none">Never</string>
