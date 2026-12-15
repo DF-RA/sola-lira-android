@@ -21,9 +21,9 @@ En Windows, desde Git Bash y en la raíz del proyecto, con `JAVA_HOME` (el JDK d
 
 Código en `app/src/main/kotlin/io/github/df_ra/solalira/`:
 
-- `data/`: canciones, biblioteca, listas, etiquetas y carátulas. Repositorios como interfaces, y las funciones que agrupan, buscan y ordenan.
+- `data/`: canciones, biblioteca, listas, etiquetas, carátulas y los ajustes (tema y vista). Repositorios como interfaces, y las funciones que agrupan, buscan y ordenan.
 - `playback/`: el servicio de música, su control desde la app, la cola guardada, el ecualizador y la velocidad.
-- `ui/main/`: el ViewModel y las pantallas. `ui/theme/`: colores y tipografía.
+- `ui/main/`: los dos ViewModel (`MainScreenViewModel` para la biblioteca y la reproducción, `SettingsViewModel` para el tema y la vista), sus fábricas y las pantallas. `ui/theme/`: colores y tipografía.
 - `MainActivity.kt` es la única entrada.
 
 Textos en `res/values/` (inglés, base) y `res/values-es/` (español).

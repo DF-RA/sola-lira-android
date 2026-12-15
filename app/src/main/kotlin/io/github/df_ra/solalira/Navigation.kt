@@ -9,9 +9,10 @@ import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
 import io.github.df_ra.solalira.ui.main.MainScreen
+import io.github.df_ra.solalira.ui.main.SettingsViewModel
 
 @Composable
-fun MainNavigation() {
+fun MainNavigation(settings: SettingsViewModel) {
   val backStack = rememberNavBackStack(Main)
 
   NavDisplay(
@@ -20,7 +21,7 @@ fun MainNavigation() {
     entryProvider =
       entryProvider {
         entry<Main> {
-          MainScreen(onItemClick = { navKey -> backStack.add(navKey) })
+          MainScreen(onItemClick = { navKey -> backStack.add(navKey) }, settings = settings)
         }
       },
   )

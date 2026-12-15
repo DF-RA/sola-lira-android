@@ -14,7 +14,10 @@ data class PlaylistData(
   /** Paths of the favorites, from newest to oldest. */
   val favorites: List<String> = emptyList(),
   val playlists: List<Playlist> = emptyList(),
-)
+) {
+  /** The favorites as a set; built when first needed. */
+  val favoritePaths: Set<String> by lazy { favorites.toSet() }
+}
 
 interface PlaylistRepository {
   suspend fun load(): PlaylistData
@@ -45,27 +48,19 @@ const val DUPLICATES_KEY = "duplicates"
 
 fun playlistKey(id: Long) = "playlist:$id"
 
-/** Id of the playlist named by [key], or null if the key belongs to something else. */
-fun playlistIdOf(key: String): Long? = key.removePrefix("playlist:").takeIf { it != key }?.toLongOrNull()
-
 /** Library songs in the order of [paths]; paths that no longer exist are skipped. */
-private fun Library.songsAt(paths: List<String>): List<Song> {
-  val byPath = songs.associateBy { it.path }
-  return paths.mapNotNull { byPath[it] }
-}
+private fun Library.songsAt(paths: List<String>): List<Song> = paths.mapNotNull { songsByPath[it] }
 
-fun favoritesGroup(library: Library, data: PlaylistData): SongGroup =
-  SongGroup(key = FAVORITES_KEY, title = null, songs = library.songsAt(data.favorites))
+fun favoritesGroup(library: Library, favorites: List<String>): SongGroup =
+  SongGroup(key = FAVORITES_KEY, title = null, songs = library.songsAt(favorites))
 
 fun playlistGroup(library: Library, playlist: Playlist): SongGroup =
   SongGroup(key = playlistKey(playlist.id), title = playlist.name, songs = library.songsAt(playlist.paths))
 
-/** The group named by [key] with its current content; null if it no longer exists. */
+/** The group named by [key] with its current content; null if it no longer exists. Playlists are not here: [playlistGroup] builds theirs. */
 fun resolveGroup(key: String, library: Library, data: PlaylistData): SongGroup? =
   when {
-    key == FAVORITES_KEY -> favoritesGroup(library, data)
-    key.startsWith("playlist:") ->
-      data.playlists.firstOrNull { playlistKey(it.id) == key }?.let { playlistGroup(library, it) }
+    key == FAVORITES_KEY -> favoritesGroup(library, data.favorites)
     key.startsWith("album:") -> library.albums.firstOrNull { it.key == key }
     key.startsWith("artist:") -> library.artists.firstOrNull { it.key == key }
     key.startsWith("genre:") -> library.genres.firstOrNull { it.key == key }

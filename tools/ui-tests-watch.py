@@ -39,6 +39,12 @@ def place(screen, lang):
     return "%s %s" % (SCREEN.get(screen, screen), LANG.get(lang, lang))
 
 
+def emulator(combo):
+    """The emulator a combination runs on: one per version and language."""
+    version, _, lang = combo.split("_")
+    return version, lang
+
+
 def name(combo):
     version, screen, lang = combo.split("_")
     return "Android %s %s" % (ANDROID.get(version, version), place(screen, lang))
@@ -137,7 +143,7 @@ def draw():
             end[what], result[what] = at, parts[3] if len(parts) > 3 else "?"
             reason[what] = parts[4] if len(parts) > 4 else ""
         elif kind == "note":
-            notes[what] = parts[3]
+            notes[tuple(what.split("_"))] = parts[3]
         elif kind == "finish":
             finish = at
     if start is None:
@@ -145,15 +151,16 @@ def draw():
     now = finish or time.time()
     versions = list(dict.fromkeys(c.split("_")[0] for c in combos))
     places = list(dict.fromkeys(tuple(c.split("_")[1:]) for c in combos))
-    current = {c.split("_")[0]: c for c in combos if c in begin and c not in end}
+    emulators = list(dict.fromkeys(emulator(c) for c in combos))
+    current = {emulator(c): c for c in combos if c in begin and c not in end}
     done = len(end)
     bad = sum(1 for r in result.values() if r != "ok")
     filled = round(30 * done / len(combos)) if combos else 0
-    # Versions run side by side, so what is left is what the slowest of them still needs.
+    # The emulators run side by side, so what is left is what the slowest of them still needs.
     left = ""
     if done and not finish:
         usual = sum(end[c] - begin.get(c, end[c]) for c in end) / done
-        pending = [sum(1 for c in combos if c.startswith(v + "_") and c not in end) * usual - (now - begin[current[v]] if v in current else 0) for v in versions]
+        pending = [sum(1 for c in combos if emulator(c) == e and c not in end) * usual - (now - begin[current[e]] if e in current else 0) for e in emulators]
         left = "   ·   faltan unos %s (estimado)" % clock(max(pending))
     lines = [
         "%sSola Lira · pruebas de pantalla%s" % (BOLD, END), "",
@@ -184,8 +191,8 @@ def draw():
         lines.append("%sTerminado.%s Puedes cerrar esta ventana." % (BOLD, END))
     else:
         lines.append("%sProbando ahora%s" % (BOLD, END))
-        for v in versions:
-            android = "Android %-5s" % ANDROID.get(v, v)
+        for v in emulators:
+            android = "Android %-5s%-9s" % (ANDROID.get(v[0], v[0]), LANG.get(v[1], v[1]))
             if v in current:
                 found, total = tests(current[v])
                 passed = sum(1 for _, code in found if code != 1)
@@ -193,10 +200,10 @@ def draw():
                 seconds = [took(current[v], test, code == 1) for test, code in found]
                 running = found and found[-1][1] == 1
                 color = YELLOW if running and seconds[-1] > 30 else DIM
-                lines.append("  %s%s▶%s %-18s %2d de %d  %s  %s%s%s" % (
-                    android, YELLOW, END, place(*current[v].split("_")[1:]), passed, total or 0,
+                lines.append("  %s%s▶%s %-9s %2d de %d  %s  %s%s%s" % (
+                    android, YELLOW, END, SCREEN.get(current[v].split("_")[1], current[v].split("_")[1]), passed, total or 0,
                     label(found[-1][0]) if running else "", color, "%.0f s" % seconds[-1] if running and seconds[-1] >= 1 else "", END))
-            elif all(c in end for c in combos if c.startswith(v + "_")):
+            elif all(c in end for c in combos if emulator(c) == v):
                 lines.append("  %s%s✔ terminado%s" % (android, DIM, END))
             else:
                 lines.append("  %s%s%s%s" % (android, DIM, notes.get(v, "en espera"), END))

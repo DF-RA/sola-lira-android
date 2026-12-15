@@ -24,7 +24,22 @@ data class Song(
   /** Folder and file name: identifies the song even if the system changes its id. */
   val path: String
     get() = if (folder.isEmpty()) fileName else "$folder/$fileName"
+
+  /** The MIME type, or else the extension of the file; null if neither is known. */
+  val format: String?
+    get() = mimeType ?: if ('.' in fileName) fileName.substringAfterLast('.') else null
+
+  /** The size as shown, such as "3.5 MB"; null if it is not known. */
+  val sizeText: String?
+    get() = if (sizeBytes > 0) formatSize(sizeBytes) else null
+
+  /** Approximate quality in kbps from the size and the duration; null if either is missing. */
+  val bitrateKbps: Long?
+    get() = if (sizeBytes <= 0 || durationMs <= 0) null else sizeBytes * 8 / durationMs
 }
+
+private fun formatSize(bytes: Long): String =
+  if (bytes >= 1024 * 1024) "%.1f MB".format(bytes / (1024.0 * 1024.0)) else "%d KB".format(bytes / 1024)
 
 /** Converts milliseconds to `m:ss`, or `h:mm:ss` beyond one hour. */
 fun formatDuration(durationMs: Long): String {

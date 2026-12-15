@@ -1,17 +1,47 @@
 package io.github.df_ra.solalira.data
 
-import android.content.ContentResolver
+import android.content.ContentUris
+import android.content.Context
+import android.media.MediaScannerConnection
+import android.net.Uri
 import android.os.Build
+import android.os.Environment
 import android.provider.MediaStore
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlin.coroutines.resume
 
 interface SongRepository {
   suspend fun loadSongs(): List<Song>
+
+  /** Asks the system to index the music and downloads folders, and returns when it is done. */
+  suspend fun rescan()
 }
 
+/** The address of a song in the system index; its id is the MediaStore id. */
+internal fun songUri(songId: Long): Uri =
+  ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, songId)
+
 /** Reads the music from the system index (MediaStore). Requires the audio read permission. */
-class MediaStoreSongRepository(private val contentResolver: ContentResolver) : SongRepository {
+class MediaStoreSongRepository(context: Context) : SongRepository {
+  private val appContext = context.applicationContext
+  private val contentResolver = appContext.contentResolver
+
+  override suspend fun rescan() {
+    val folders =
+      listOf(Environment.DIRECTORY_MUSIC, Environment.DIRECTORY_DOWNLOADS).map {
+        Environment.getExternalStoragePublicDirectory(it).path
+      }
+    suspendCancellableCoroutine { continuation ->
+      // The system reports each folder from one of its own threads.
+      val pending = AtomicInteger(folders.size)
+      MediaScannerConnection.scanFile(appContext, folders.toTypedArray(), null) { _, _ ->
+        if (pending.decrementAndGet() == 0) continuation.resume(Unit)
+      }
+    }
+  }
 
   override suspend fun loadSongs(): List<Song> =
     withContext(Dispatchers.IO) {

@@ -1,12 +1,11 @@
 package io.github.df_ra.solalira.playback
 
 import android.app.PendingIntent
-import android.content.ContentUris
+import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import android.os.Handler
 import android.os.Looper
-import android.provider.MediaStore
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -23,6 +22,7 @@ import androidx.media3.session.MediaSessionService
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import io.github.df_ra.solalira.MainActivity
+import io.github.df_ra.solalira.data.songUri
 
 /**
  * Service that keeps playback going with the app in the background. Media3 takes care of the
@@ -92,17 +92,9 @@ class PlaybackService : MediaSessionService(), PlaybackExtras.Host {
     player.audioSessionId = Util.generateAudioSessionIdV21(this)
     equalizerEngine.attach(player.audioSessionId)
     PlaybackExtras.host = this
-    val openApp =
-      PendingIntent.getActivity(
-        this,
-        0,
-        Intent(this, MainActivity::class.java),
-        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-      )
-
     mediaSession =
       MediaSession.Builder(this, player)
-        .setSessionActivity(openApp)
+        .setSessionActivity(openAppIntent(this))
         // The notification and the lock screen show the chosen cover, if there is one.
         .setBitmapLoader(CoverBitmapLoader(CacheBitmapLoader(DataSourceBitmapLoader(this))))
         .setCallback(SessionCallback())
@@ -185,5 +177,18 @@ class PlaybackService : MediaSessionService(), PlaybackExtras.Host {
   }
 }
 
-internal fun songUri(songId: Long): Uri =
-  ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, songId)
+/**
+ * Opens the app as the launcher does when the icon is tapped: the system takes the open app back to
+ * the front as it was, and starts it only if it is closed. As `MainActivity` is `singleTop`, a
+ * second copy can only appear if another screen, such as the photo picker, is on top of it.
+ */
+internal fun openAppIntent(context: Context): PendingIntent =
+  PendingIntent.getActivity(
+    context,
+    0,
+    Intent(Intent.ACTION_MAIN)
+      .addCategory(Intent.CATEGORY_LAUNCHER)
+      .setComponent(ComponentName(context, MainActivity::class.java))
+      .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+  )

@@ -2,7 +2,7 @@ package io.github.df_ra.solalira.ui.main
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
-import io.github.df_ra.solalira.ui.theme.AppPalette
+import io.github.df_ra.solalira.data.AppPalette
 import io.github.df_ra.solalira.ui.theme.paletteScheme
 import org.junit.Assert.assertTrue
 import org.junit.Test

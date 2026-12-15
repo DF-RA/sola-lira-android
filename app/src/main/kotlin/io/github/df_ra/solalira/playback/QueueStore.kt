@@ -7,6 +7,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import io.github.df_ra.solalira.data.Song
+import io.github.df_ra.solalira.data.songUri
 import org.json.JSONArray
 import org.json.JSONObject
 

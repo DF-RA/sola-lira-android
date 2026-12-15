@@ -151,4 +151,68 @@ class LibraryTest {
     assertEquals(songs, searchSongs(songs, "   "))
     assertTrue(searchSongs(songs, "nonexistent").isEmpty())
   }
+
+  @Test
+  fun library_findsSongsByPath() {
+    val first = song(1, "One")
+    val second = song(2, "Two", folder = "Music/Other")
+    val library = Library.from(listOf(first, second))
+
+    assertEquals(first, library.songsByPath[first.path])
+    assertEquals(second, library.songsByPath[second.path])
+  }
+
+  @Test
+  fun library_listsOnlyTheGenresThatHaveAName() {
+    val library =
+      Library.from(listOf(song(1, "One").copy(genre = "Jazz"), song(2, "Two").copy(genre = "Rock"), song(3, "Three")))
+
+    assertEquals(listOf("Jazz", "Rock"), library.genreNames)
+  }
+
+  @Test
+  fun group_usesItsFirstSongForItsCover() {
+    val group = SongGroup(key = "a", title = "A", songs = listOf(song(1, "One"), song(2, "Two")))
+
+    assertEquals(1L, group.coverSong?.id)
+    assertNull(SongGroup(key = "b", title = "B", songs = emptyList()).coverSong)
+  }
+
+  @Test
+  fun library_doesNotFindHiddenSongsByPath() {
+    val shown = song(1, "One")
+    val hidden = song(2, "Two", folder = "Music/Other")
+    val library = Library.from(listOf(shown), hidden = listOf(hidden))
+
+    assertNull(library.songsByPath[hidden.path])
+    assertEquals(shown, library.songsByPath[shown.path])
+  }
+
+  @Test
+  fun group_knowsIfAnySongHasAChosenCover() {
+    val plain = SongGroup(key = "a", title = "A", songs = listOf(song(1, "One")))
+    val covered = SongGroup(key = "b", title = "B", songs = listOf(song(1, "One"), song(2, "Two").copy(customCover = "c.jpg")))
+
+    assertFalse(plain.hasCustomCover)
+    assertTrue(covered.hasCustomCover)
+  }
+
+  @Test
+  fun group_sharesAGenreOnlyIfAllSongsHaveTheSame() {
+    fun group(vararg genres: String?) =
+      SongGroup(key = "a", title = "A", songs = genres.mapIndexed { index, genre -> song(index + 1L, "S$index").copy(genre = genre) })
+
+    assertEquals("Jazz", group("Jazz", "Jazz").sharedGenre)
+    assertNull(group("Jazz", "Rock").sharedGenre)
+    assertNull(group("Jazz", null).sharedGenre)
+    assertNull(group(null, null).sharedGenre)
+  }
+
+  @Test
+  fun playlistData_tellsIfAPathIsAFavorite() {
+    val data = PlaylistData(favorites = listOf("Music/a.mp3", "Music/b.mp3"))
+
+    assertTrue("Music/a.mp3" in data.favoritePaths)
+    assertFalse("Music/c.mp3" in data.favoritePaths)
+  }
 }

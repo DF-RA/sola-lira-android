@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Color
 import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
@@ -24,8 +25,12 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.df_ra.solalira.MainActivity
 import io.github.df_ra.solalira.R
+import io.github.df_ra.solalira.data.AppPalette
+import io.github.df_ra.solalira.data.PreferencesSettingsRepository
+import io.github.df_ra.solalira.data.ViewOptions
 import io.github.df_ra.solalira.playback.PlaybackService
 import java.io.File
+import kotlin.math.abs
 import org.junit.Rule
 import org.junit.rules.ExternalResource
 import org.junit.rules.TestWatcher
@@ -60,8 +65,13 @@ abstract class AppTest {
         context.stopService(Intent(context, PlaybackService::class.java))
         instrumentation.waitForIdleSync()
         context.deleteDatabase("playlists.db")
-        listOf("queue", "equalizer", "settings", "playback").forEach {
+        listOf("queue", "equalizer", "playback").forEach {
           context.getSharedPreferences(it, 0).edit().clear().commit()
+        }
+        // The settings live in one object for the whole process, which the app and the tests share.
+        PreferencesSettingsRepository.shared(context).apply {
+          setPalette(AppPalette.entries.first())
+          updateView { ViewOptions() }
         }
       }
     }
@@ -158,6 +168,40 @@ abstract class AppTest {
     waitFor(hasText(text(R.string.now_playing)))
   }
 
+  /** A bitmap of one color, to read from a pixel what was drawn. */
+  protected fun flatBitmap(color: Int): Bitmap =
+    Bitmap.createBitmap(FLAT_PX, FLAT_PX, Bitmap.Config.ARGB_8888).apply { eraseColor(color) }
+
+  /** True if the two colors are the same, give or take what drawing and compressing change. */
+  protected fun isClose(a: Int, b: Int): Boolean =
+    abs(Color.red(a) - Color.red(b)) <= COLOR_TOLERANCE &&
+      abs(Color.green(a) - Color.green(b)) <= COLOR_TOLERANCE &&
+      abs(Color.blue(a) - Color.blue(b)) <= COLOR_TOLERANCE
+
+  /** Waits for something outside the screen, such as the system's list of activities. */
+  protected fun awaitCondition(condition: () -> Boolean) {
+    val deadline = SystemClock.uptimeMillis() + TIMEOUT_MS
+    while (!condition()) {
+      check(SystemClock.uptimeMillis() < deadline) { "The condition was not met in time" }
+      SystemClock.sleep(FRAME_MS)
+    }
+  }
+
+  /** The shared preferences of the app, read as the app saved them. */
+  protected fun saved(file: String, key: String): String? =
+    instrumentation.targetContext.getSharedPreferences(file, 0).getString(key, null)
+
+  /**
+   * A command of the system shell, which can write where the app cannot; returns its output when
+   * it has finished. The system splits the text at every space and knows no quotes, so it goes to
+   * sh with each space written as IFS, which sh turns back into one.
+   */
+  protected fun shell(command: String): String {
+    val script = command.replace(" ", "${'$'}{IFS}")
+    val output = instrumentation.uiAutomation.executeShellCommand("sh -c $script")
+    return ParcelFileDescriptor.AutoCloseInputStream(output).use { String(it.readBytes()) }
+  }
+
   protected val takesScreenshots = arguments.getString("screenshots") == "true"
 
   /** Language the run expects ("en", "es"); null when it was not asked for one. */
@@ -198,7 +242,21 @@ abstract class AppTest {
     const val FOLDER = "Lethargie.LP"
     const val SONG = "Abendgebet"
     const val TIMEOUT_MS = 10_000L
-    /** Time between the two pictures that are compared: enough for a few frames. */
+
+    /** Colors read from pixels. */
+    const val FLAT_PX = 48
+    const val COLOR_TOLERANCE = 3
+
+    /** The preferences of the theme and the view options, and the keys they are saved under. */
+    const val SETTINGS = "settings"
+    const val THEME_KEY = "theme"
+    const val VIEW_NAV_KEY = "view_nav"
+    const val VIEW_DENSITY_KEY = "view_density"
+    const val VIEW_ALBUMS_KEY = "view_albums"
+    const val VIEW_LABELS_KEY = "view_labels"
+    const val VIEW_MUSIC_MENU_KEY = "view_music_menu"
+
+    /** Time between two checks of a condition, or between the two pictures that are compared: a few frames. */
     private const val FRAME_MS = 60L
   }
 }

@@ -27,22 +27,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
+import io.github.df_ra.solalira.data.AppPalette
 
-/** The color themes the user can choose. The first one is the default. */
-enum class AppPalette {
-  VIOLET,
-  CORAL,
-  EMERALD,
-  OCEAN,
-  AMBER;
-
-  /** Seed color of the theme, to show it as a swatch. */
-  val seed: Color
-    get() = Color(PALETTE_SEEDS.getValue(name))
-}
+/** Seed color of the theme, to show it as a swatch. */
+val AppPalette.seed: Color
+  get() = Color(PALETTE_SEEDS.getValue(name))
 
 /**
  * Colors of [palette] in light or dark. [contrastLevel] is 0 (normal), 1 (medium) or 2 (high);
@@ -140,25 +129,6 @@ internal fun systemContrastLevel(context: Context): Int {
     contrast >= 0.75f -> 2
     contrast >= 0.25f -> 1
     else -> 0
-  }
-}
-
-/** The theme chosen by the user, kept between sessions. */
-object ThemeSettings {
-  private const val PREFS = "settings"
-  private const val KEY = "theme"
-
-  private val _palette = MutableStateFlow(AppPalette.entries.first())
-  val palette: StateFlow<AppPalette> = _palette.asStateFlow()
-
-  fun load(context: Context) {
-    val saved = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, null)
-    AppPalette.entries.firstOrNull { it.name == saved }?.let { _palette.value = it }
-  }
-
-  fun set(context: Context, palette: AppPalette) {
-    _palette.value = palette
-    context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, palette.name).apply()
   }
 }
 

@@ -4,6 +4,7 @@ import android.content.pm.ActivityInfo
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.viewModels
 import android.graphics.Color
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
@@ -13,11 +14,14 @@ import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import io.github.df_ra.solalira.ui.main.ViewSettings
+import io.github.df_ra.solalira.ui.main.SettingsViewModel
+import io.github.df_ra.solalira.ui.main.settingsViewModelFactory
 import io.github.df_ra.solalira.ui.theme.SolaLiraTheme
-import io.github.df_ra.solalira.ui.theme.ThemeSettings
 
 class MainActivity : ComponentActivity() {
+  // Created when setContent first asks for it, so the saved theme is known before the first frame.
+  private val settings: SettingsViewModel by viewModels { settingsViewModelFactory(this) }
+
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
 
@@ -31,11 +35,11 @@ class MainActivity : ComponentActivity() {
       statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
       navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
     )
-    ThemeSettings.load(this)
-    ViewSettings.load(this)
     setContent {
-      val palette by ThemeSettings.palette.collectAsStateWithLifecycle()
-      SolaLiraTheme(palette = palette) { Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { MainNavigation() } }
+      val palette by settings.palette.collectAsStateWithLifecycle()
+      SolaLiraTheme(palette = palette) {
+        Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { MainNavigation(settings) }
+      }
     }
   }
 }

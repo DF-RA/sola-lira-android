@@ -1,29 +1,48 @@
 package io.github.df_ra.solalira.ui.main
 
+import android.graphics.Bitmap
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import io.github.df_ra.solalira.data.ArtworkRepository
+import io.github.df_ra.solalira.data.ArtworkRequest
 import io.github.df_ra.solalira.data.CoverStore
+import io.github.df_ra.solalira.data.FAVORITES_KEY
 import io.github.df_ra.solalira.data.Library
-import io.github.df_ra.solalira.data.NoCoverStore
 import io.github.df_ra.solalira.data.MetaField
 import io.github.df_ra.solalira.data.MetadataData
 import io.github.df_ra.solalira.data.MetadataRepository
+import io.github.df_ra.solalira.data.Playlist
 import io.github.df_ra.solalira.data.PlaylistData
 import io.github.df_ra.solalira.data.PlaylistRepository
 import io.github.df_ra.solalira.data.Song
+import io.github.df_ra.solalira.data.SongGroup
 import io.github.df_ra.solalira.data.SongRepository
 import io.github.df_ra.solalira.data.applyMetadata
+import io.github.df_ra.solalira.data.favoritesGroup
 import io.github.df_ra.solalira.data.overrideFor
+import io.github.df_ra.solalira.data.playlistGroup
 import io.github.df_ra.solalira.data.playlistKey
+import io.github.df_ra.solalira.data.resolveGroup
+import io.github.df_ra.solalira.data.searchSongs
 import io.github.df_ra.solalira.playback.EqualizerState
 import io.github.df_ra.solalira.playback.PlaybackController
 import io.github.df_ra.solalira.playback.PlaybackState
 import io.github.df_ra.solalira.playback.QueueEntry
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 enum class LibraryTab {
   SONGS,
@@ -56,6 +75,21 @@ data class Browsing(
   val musicTab: LibraryTab = LibraryTab.SONGS,
 )
 
+/** What a search found, with the text it was for. */
+data class SearchResults(val query: String, val songs: List<Song>)
+
+/** The open group and, if it is a playlist, the playlist itself. */
+data class OpenGroup(val group: SongGroup, val playlist: Playlist? = null)
+
+/** A playlist with the songs it holds now; the files that are gone are left out. */
+data class PlaylistWithSongs(val playlist: Playlist, val group: SongGroup)
+
+/** The favorites before the library has loaded. */
+internal val NO_FAVORITES = SongGroup(key = FAVORITES_KEY, title = null, songs = emptyList())
+
+/** The song that is playing, as the library has it, and whether it is a favorite. */
+data class CurrentSong(val song: Song, val isFavorite: Boolean)
+
 /** What the user typed in the tag editor. */
 data class TagEdit(val title: String, val artist: String, val album: String, val genre: String)
 
@@ -64,7 +98,9 @@ class MainScreenViewModel(
   private val playback: PlaybackController,
   private val playlistRepository: PlaylistRepository,
   private val metadataRepository: MetadataRepository,
-  private val coverStore: CoverStore = NoCoverStore,
+  private val artwork: ArtworkRepository,
+  private val savedState: SavedStateHandle,
+  private val coverStore: CoverStore,
 ) : ViewModel() {
   private val _uiState = MutableStateFlow<MainScreenUiState>(MainScreenUiState.NeedsPermission)
   val uiState: StateFlow<MainScreenUiState> = _uiState.asStateFlow()
@@ -83,10 +119,65 @@ class MainScreenViewModel(
   private var fileSongs: List<Song> = emptyList()
   private var metadata = MetadataData()
 
+  /** One cover change at a time: a second photo must not delete the copy of the first before it is applied. */
+  private val coverWork = Mutex()
+
   private val library: Library?
     get() = (_uiState.value as? MainScreenUiState.Success)?.library
 
-  /** Reads the music on the phone. Called once the permission is granted, and also to rescan. */
+  private val libraryFlow: Flow<Library?> = uiState.map { (it as? MainScreenUiState.Success)?.library }.distinctUntilChanged()
+
+  // Each one is its own value. The search, the favorites, the playlists and the current song
+  // combine only what they need: a change of the player does not repeat the search, and a change
+  // of a playlist does not rebuild the favorites. The open group also follows every playlist, as it may be one.
+
+  /** The open album, artist, genre, folder or playlist; null if none is open, it is gone or the library has not loaded. */
+  val openGroup: StateFlow<OpenGroup?> =
+    combine(libraryFlow, browsing.map { it.openKey }.distinctUntilChanged(), playlists) { library, key, data ->
+        if (key == null || library == null) {
+          null
+        } else {
+          val playlist = data.playlists.firstOrNull { playlistKey(it.id) == key }
+          if (playlist != null) {
+            OpenGroup(playlistGroup(library, playlist), playlist)
+          } else {
+            resolveGroup(key, library, data)?.let { OpenGroup(it) }
+          }
+        }
+      }
+      .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+  /** What the search finds; null when nothing is being searched. */
+  val searchResults: StateFlow<SearchResults?> =
+    combine(libraryFlow, browsing.map { it.query }.distinctUntilChanged()) { library, query ->
+        if (library == null || query.isBlank()) null else SearchResults(query.trim(), searchSongs(library.songs, query))
+      }
+      .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+  /** The favorites with the songs they hold now; the files that are gone are left out. */
+  val favoriteSongs: StateFlow<SongGroup> =
+    combine(libraryFlow, playlists.map { it.favorites }.distinctUntilChanged()) { library, favorites ->
+        if (library == null) NO_FAVORITES else favoritesGroup(library, favorites)
+      }
+      .stateIn(viewModelScope, SharingStarted.Eagerly, NO_FAVORITES)
+
+  /** Each playlist with the songs it holds now; the files that are gone are left out. */
+  val playlistSongs: StateFlow<List<PlaylistWithSongs>> =
+    combine(libraryFlow, playlists.map { it.playlists }.distinctUntilChanged()) { library, lists ->
+        if (library == null) emptyList() else lists.map { PlaylistWithSongs(it, playlistGroup(library, it)) }
+      }
+      .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+  /** The song that is playing; null if nothing plays, the library has not loaded yet or the song is gone. */
+  val currentSong: StateFlow<CurrentSong?> =
+    combine(libraryFlow, playbackState.map { it.currentSongId }.distinctUntilChanged(), playlists.map { it.favoritePaths }.distinctUntilChanged()) {
+        library, id, favorites ->
+        val song = if (id == null) null else library?.songs?.firstOrNull { it.id == id }
+        song?.let { CurrentSong(it, it.path in favorites) }
+      }
+      .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+  /** Reads the music on the phone. */
   fun loadSongs() {
     _uiState.value = MainScreenUiState.Loading
     viewModelScope.launch {
@@ -101,6 +192,17 @@ class MainScreenViewModel(
         } catch (e: Exception) {
           MainScreenUiState.Error(e)
         }
+    }
+  }
+
+  /** Reindexes the music and reads it again. */
+  fun onRescan() {
+    viewModelScope.launch {
+      // Twice: the covers asked for while the system indexes may be noted as missing just before they appear.
+      artwork.forgetMissing()
+      songRepository.rescan()
+      artwork.forgetMissing()
+      loadSongs()
     }
   }
 
@@ -206,20 +308,14 @@ class MainScreenViewModel(
 
   fun onCancelSleepTimer() = playback.cancelSleepTimer()
 
-  /** The song that is playing, looked up in the library; null if it has not loaded yet or is gone. */
-  fun currentSong(): Song? {
-    val id = playbackState.value.currentSongId ?: return null
-    return library?.songs?.firstOrNull { it.id == id }
-  }
-
   fun onToggleFavoriteOfCurrent() {
-    currentSong()?.let(::onToggleFavorite)
+    currentSong.value?.song?.let(::onToggleFavorite)
   }
 
   // --- Favorites and playlists ---
 
   fun onToggleFavorite(song: Song) = change {
-    setFavorite(song.path, isFavorite = song.path !in _playlists.value.favorites)
+    setFavorite(song.path, isFavorite = song.path !in _playlists.value.favoritePaths)
   }
 
   /** Creates a playlist; if [firstSong] is given, it is put in right away. */
@@ -280,27 +376,71 @@ class MainScreenViewModel(
     }
   }
 
-  /** Saves the chosen image as the cover of all the [songs] (those of an album). */
-  fun onSetCover(songs: List<Song>, imageUri: String) {
+  /**
+   * The picker opens to choose the cover of the album [groupKey]. Only the key is kept in the saved
+   * state, which has a small size limit and must not grow with the album: the photo still has
+   * where to go if Android destroys the activity and this ViewModel while the picker is open.
+   */
+  fun onPickCoverFor(groupKey: String) {
+    savedState[COVER_TARGET_KEY] = groupKey
+  }
+
+  /** The picker closed: [imageUri] is the photo, or null if it was cancelled. */
+  fun onCoverPicked(imageUri: String?) {
+    val groupKey = savedState.get<String>(COVER_TARGET_KEY)
+    savedState.remove<String>(COVER_TARGET_KEY)
+    if (imageUri != null && groupKey != null) setCover(groupKey, imageUri)
+  }
+
+  /**
+   * The photo is copied as soon as it arrives, unless another cover change is in progress, while
+   * the permission to read it lasts. It is applied to the album once the library is there to say
+   * which songs it has; if the load fails or the album is gone, nothing changes and the images
+   * nobody uses are deleted.
+   */
+  private fun setCover(groupKey: String, imageUri: String) {
     viewModelScope.launch {
-      val name = coverStore.importCover(imageUri) ?: return@launch
-      applyMetadataChange { setField(songs.map { it.path }, MetaField.COVER, name) }
-      sweepCovers()
+      coverWork.withLock {
+        val name = coverStore.importCover(imageUri) ?: return@withLock
+        val songs = awaitLibrary()?.albums?.firstOrNull { it.key == groupKey }?.songs.orEmpty()
+        if (songs.isEmpty()) {
+          deleteUnusedCovers()
+          return@withLock
+        }
+        applyMetadataChange { setField(songs.map { it.path }, MetaField.COVER, name) }
+        refreshQueueThenDeleteUnusedCovers()
+      }
     }
   }
 
   /** Removes the chosen cover; the one in the file shows again, or the gradient if it has none. */
   fun onRemoveCover(songs: List<Song>) {
     viewModelScope.launch {
-      applyMetadataChange { setField(songs.map { it.path }, MetaField.COVER, null) }
-      sweepCovers()
+      coverWork.withLock {
+        applyMetadataChange { setField(songs.map { it.path }, MetaField.COVER, null) }
+        refreshQueueThenDeleteUnusedCovers()
+      }
     }
   }
 
-  /** Carries the cover change to the queue (for the notification) and deletes unused images. */
-  private suspend fun sweepCovers() {
-    library?.let { playback.refreshQueue(it.songs) }
-    coverStore.sweep(metadata.byPath.values.mapNotNull { it[MetaField.COVER] }.toSet())
+  /** The library once it is loaded; null if it could not be. It waits while it loads. */
+  private suspend fun awaitLibrary(): Library? =
+    (uiState.first { it is MainScreenUiState.Success || it is MainScreenUiState.Error } as? MainScreenUiState.Success)?.library
+
+  /**
+   * When a cover change is applied, carries it to the queue, which the notification shows, and only
+   * then deletes the images nobody uses: the queue may still point to the one that was replaced.
+   * If the library cannot load there are no songs to refresh the queue with, and it may still
+   * point to the old image: nothing is deleted and the files stay for the next change.
+   */
+  private suspend fun refreshQueueThenDeleteUnusedCovers() {
+    val library = awaitLibrary() ?: return
+    playback.refreshQueue(library.songs)
+    deleteUnusedCovers()
+  }
+
+  private suspend fun deleteUnusedCovers() {
+    coverStore.sweep(metadataRepository.loadMetadata().byPath.values.mapNotNull { it[MetaField.COVER] }.toSet())
   }
 
   fun onHide(songs: List<Song>) = changeMetadata { setField(songs.map { it.path }, MetaField.HIDDEN, "1") }
@@ -320,8 +460,18 @@ class MainScreenViewModel(
     }
   }
 
+  // --- Covers ---
+
+  fun cachedArtwork(request: ArtworkRequest): Bitmap? = artwork.cached(request)
+
+  suspend fun loadArtwork(request: ArtworkRequest): Bitmap? = artwork.load(request)
+
   override fun onCleared() {
     playback.release()
+  }
+
+  private companion object {
+    const val COVER_TARGET_KEY = "cover_target"
   }
 }
 

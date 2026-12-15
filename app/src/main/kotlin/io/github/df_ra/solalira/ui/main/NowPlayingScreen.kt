@@ -1,8 +1,6 @@
 package io.github.df_ra.solalira.ui.main
 
 import android.graphics.Bitmap
-import android.os.Build
-import android.util.Size
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -35,7 +33,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -45,7 +42,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -58,15 +54,13 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.df_ra.solalira.R
+import io.github.df_ra.solalira.data.ArtworkRequest
 import io.github.df_ra.solalira.data.formatDuration
 import io.github.df_ra.solalira.playback.DEFAULT_PLAYBACK_SPEED
 import io.github.df_ra.solalira.playback.PlaybackState
 import io.github.df_ra.solalira.playback.RepeatMode
 import io.github.df_ra.solalira.playback.isSameSpeed
-import io.github.df_ra.solalira.playback.songUri
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.withContext
 
 /** Full screen of the song that is playing: cover, progress and all the controls. */
 @Composable
@@ -79,7 +73,7 @@ internal fun NowPlayingScreen(
   onSpeedClick: () -> Unit = {},
 ) {
   val seed = state.album ?: state.title
-  val artwork = rememberArtwork(state.currentSongId, customCover)
+  val artwork = rememberArtwork(state.currentSongId, customCover, actions)
   // The background takes the color of the cover. It goes at 30% so the text keeps its contrast
   // even with a white or black cover.
   val tint = remember(artwork, seed) { artwork?.let(::averageColor) ?: placeholderColors(seed).first }
@@ -284,25 +278,17 @@ private fun SpeedButton(speed: Float, onClick: () -> Unit, modifier: Modifier = 
 private fun averageColor(bitmap: Bitmap): Color =
   runCatching { Color(Bitmap.createScaledBitmap(bitmap, 1, 1, true).getPixel(0, 0)) }.getOrDefault(Color.Gray)
 
-/** Large cover embedded in the file, requested from the system; null if it has none or the phone is older than Android 10. */
+/** Large cover of the song. While the next one is read, the previous image stays; null if there is none. */
 @Composable
-private fun rememberArtwork(songId: Long?, customCover: String?): Bitmap? {
-  val context = LocalContext.current
-  val bitmap by
-    produceState<Bitmap?>(initialValue = null, songId, customCover) {
-      value =
-        if (customCover != null) {
-          withContext(Dispatchers.IO) { decodeCustomCover(context, customCover, 768) }
-        } else if (songId == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
-          null
-        } else {
-          withContext(Dispatchers.IO) {
-            runCatching { context.contentResolver.loadThumbnail(songUri(songId), Size(768, 768), null) }.getOrNull()
-          }
-        }
-    }
-  return bitmap
+private fun rememberArtwork(songId: Long?, customCover: String?, actions: ScreenActions): Bitmap? {
+  var artwork by remember { mutableStateOf<Bitmap?>(null) }
+  LaunchedEffect(songId, customCover) {
+    artwork = songId?.let { actions.loadArtwork(ArtworkRequest(it, ARTWORK_PX, cacheKey = null, customCover = customCover)) }
+  }
+  return artwork
 }
+
+private const val ARTWORK_PX = 768
 
 /** The cover, or a gradient specific to the album if there is none. */
 @Composable

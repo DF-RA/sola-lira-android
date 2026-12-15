@@ -9,11 +9,8 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.RadioButton
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import io.github.df_ra.solalira.ui.theme.AppPalette
-import io.github.df_ra.solalira.ui.theme.ThemeSettings
+import io.github.df_ra.solalira.ui.theme.seed
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -40,9 +37,17 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.df_ra.solalira.R
+import io.github.df_ra.solalira.data.AlbumView
+import io.github.df_ra.solalira.data.AppPalette
+import io.github.df_ra.solalira.data.ListDensity
+import io.github.df_ra.solalira.data.MusicMenu
+import io.github.df_ra.solalira.data.NavLabels
+import io.github.df_ra.solalira.data.NavStyle
 import io.github.df_ra.solalira.data.Playlist
 import io.github.df_ra.solalira.data.PlaylistData
 import io.github.df_ra.solalira.data.Song
+import io.github.df_ra.solalira.data.SongGroup
+import io.github.df_ra.solalira.data.ViewOptions
 import io.github.df_ra.solalira.data.formatDuration
 import io.github.df_ra.solalira.playback.DEFAULT_PLAYBACK_SPEED
 import io.github.df_ra.solalira.playback.PLAYBACK_SPEEDS
@@ -60,8 +65,8 @@ internal sealed interface LibraryDialog {
 
   data class Delete(val playlist: Playlist) : LibraryDialog
 
-  /** Sets a genre on all the [songs] at once. */
-  data class Genre(val songs: List<Song>) : LibraryDialog
+  /** Sets a genre on all the songs of the [group] at once. */
+  data class Genre(val group: SongGroup) : LibraryDialog
 
   data class EditTags(val song: Song) : LibraryDialog
 
@@ -84,6 +89,8 @@ internal fun LibraryDialogHost(
   genres: List<String>,
   sleepTimerEndsAt: Long?,
   playbackSpeed: Float,
+  palette: AppPalette,
+  view: ViewOptions,
   actions: ScreenActions,
   onDialog: (LibraryDialog?) -> Unit,
 ) {
@@ -146,13 +153,13 @@ internal fun LibraryDialogHost(
         },
         dismissButton = { TextButton(onClick = dismiss) { Text(stringResource(R.string.cancel)) } },
       )
-    is LibraryDialog.Genre -> GenreDialog(dialog.songs, genres, actions, dismiss)
+    is LibraryDialog.Genre -> GenreDialog(dialog.group, genres, actions, dismiss)
     is LibraryDialog.EditTags -> TagEditorDialog(dialog.song, actions, dismiss)
     is LibraryDialog.Details -> DetailsDialog(dialog.song, dismiss)
     LibraryDialog.SleepTimer -> SleepTimerDialog(sleepTimerEndsAt, actions, dismiss)
     LibraryDialog.PlaybackSpeed -> PlaybackSpeedDialog(playbackSpeed, actions, dismiss)
-    LibraryDialog.Theme -> ThemeDialog(dismiss)
-    LibraryDialog.View -> ViewDialog(dismiss)
+    LibraryDialog.Theme -> ThemeDialog(palette, actions, dismiss)
+    LibraryDialog.View -> ViewDialog(view, actions, dismiss)
   }
 }
 
@@ -200,8 +207,9 @@ private fun NameDialog(
 
 /** Type a genre or pick an existing one, for one song or for all the songs of a group. */
 @Composable
-private fun GenreDialog(songs: List<Song>, genres: List<String>, actions: ScreenActions, onDismiss: () -> Unit) {
-  val shared = songs.map { it.genre }.distinct().singleOrNull().orEmpty()
+private fun GenreDialog(group: SongGroup, genres: List<String>, actions: ScreenActions, onDismiss: () -> Unit) {
+  val songs = group.songs
+  val shared = group.sharedGenre.orEmpty()
   var genre by remember { mutableStateOf(shared) }
   val apply = { value: String ->
     actions.onSetGenre(songs, value)
@@ -276,13 +284,6 @@ private fun TagEditorDialog(song: Song, actions: ScreenActions, onDismiss: () ->
   )
 }
 
-internal fun formatSize(bytes: Long): String =
-  if (bytes >= 1024 * 1024) "%.1f MB".format(bytes / (1024.0 * 1024.0)) else "%d KB".format(bytes / 1024)
-
-/** Approximate quality in kbps from the size and the duration; null if either is missing. */
-internal fun bitrateKbps(sizeBytes: Long, durationMs: Long): Long? =
-  if (sizeBytes <= 0 || durationMs <= 0) null else sizeBytes * 8 / durationMs
-
 @Composable
 private fun DetailsDialog(song: Song, onDismiss: () -> Unit) {
   val unknown = stringResource(R.string.unknown_value)
@@ -293,9 +294,9 @@ private fun DetailsDialog(song: Song, onDismiss: () -> Unit) {
       R.string.tag_album to (song.album ?: unknown),
       R.string.genre to (song.genre ?: unknown),
       R.string.detail_duration to formatDuration(song.durationMs),
-      R.string.detail_format to (song.mimeType ?: song.fileName.substringAfterLast('.', unknown)),
-      R.string.detail_size to if (song.sizeBytes > 0) formatSize(song.sizeBytes) else unknown,
-      R.string.detail_bitrate to (bitrateKbps(song.sizeBytes, song.durationMs)?.let { "$it kbps" } ?: unknown),
+      R.string.detail_format to (song.format ?: unknown),
+      R.string.detail_size to (song.sizeText ?: unknown),
+      R.string.detail_bitrate to (song.bitrateKbps?.let { "$it kbps" } ?: unknown),
       R.string.detail_path to song.path,
     )
   AlertDialog(
@@ -413,9 +414,7 @@ private val AppPalette.labelRes: Int
 
 /** Choose the app color. Each option has a name and a swatch: it does not rely on color alone. */
 @Composable
-private fun ThemeDialog(onDismiss: () -> Unit) {
-  val context = LocalContext.current
-  val current by ThemeSettings.palette.collectAsStateWithLifecycle()
+private fun ThemeDialog(current: AppPalette, actions: ScreenActions, onDismiss: () -> Unit) {
   AlertDialog(
     onDismissRequest = onDismiss,
     title = { Text(stringResource(R.string.theme)) },
@@ -434,7 +433,7 @@ private fun ThemeDialog(onDismiss: () -> Unit) {
                 .selectable(
                   selected = palette == current,
                   role = Role.RadioButton,
-                  onClick = { ThemeSettings.set(context, palette) },
+                  onClick = { actions.onSetPalette(palette) },
                 ),
             verticalAlignment = Alignment.CenterVertically,
           ) {
@@ -481,10 +480,8 @@ private fun OptionGroupTitle(label: Int) {
 
 /** Choose how the library looks. Each change is applied at once, behind the dialog. */
 @Composable
-private fun ViewDialog(onDismiss: () -> Unit) {
-  val context = LocalContext.current
-  val options by ViewSettings.options.collectAsStateWithLifecycle()
-  val set = { changed: ViewOptions -> ViewSettings.set(context, changed) }
+private fun ViewDialog(options: ViewOptions, actions: ScreenActions, onDismiss: () -> Unit) {
+  val set = actions.onSetView
   AlertDialog(
     onDismissRequest = onDismiss,
     title = { Text(stringResource(R.string.view_title)) },
@@ -492,41 +489,41 @@ private fun ViewDialog(onDismiss: () -> Unit) {
       Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
         OptionGroupTitle(R.string.view_nav)
         OptionRow(R.string.view_nav_bottom, R.string.view_nav_bottom_note, options.nav == NavStyle.BOTTOM_BAR) {
-          set(options.copy(nav = NavStyle.BOTTOM_BAR))
+          set { it.copy(nav = NavStyle.BOTTOM_BAR) }
         }
         OptionRow(R.string.view_nav_tabs, R.string.view_nav_tabs_note, options.nav == NavStyle.TABS) {
-          set(options.copy(nav = NavStyle.TABS))
+          set { it.copy(nav = NavStyle.TABS) }
         }
         OptionGroupTitle(R.string.view_music_menu)
         OptionRow(R.string.view_music_menu_tap, R.string.view_music_menu_tap_note, options.musicMenu == MusicMenu.ON_TAP) {
-          set(options.copy(musicMenu = MusicMenu.ON_TAP))
+          set { it.copy(musicMenu = MusicMenu.ON_TAP) }
         }
         OptionRow(R.string.view_music_menu_second, R.string.view_music_menu_second_note, options.musicMenu == MusicMenu.ON_SECOND_TAP) {
-          set(options.copy(musicMenu = MusicMenu.ON_SECOND_TAP))
+          set { it.copy(musicMenu = MusicMenu.ON_SECOND_TAP) }
         }
         OptionGroupTitle(R.string.view_labels)
         OptionRow(R.string.view_labels_selected, R.string.view_labels_selected_note, options.navLabels == NavLabels.SELECTED) {
-          set(options.copy(navLabels = NavLabels.SELECTED))
+          set { it.copy(navLabels = NavLabels.SELECTED) }
         }
         OptionRow(R.string.view_labels_always, R.string.view_labels_always_note, options.navLabels == NavLabels.ALWAYS) {
-          set(options.copy(navLabels = NavLabels.ALWAYS))
+          set { it.copy(navLabels = NavLabels.ALWAYS) }
         }
         OptionRow(R.string.view_labels_none, R.string.view_labels_none_note, options.navLabels == NavLabels.NONE) {
-          set(options.copy(navLabels = NavLabels.NONE))
+          set { it.copy(navLabels = NavLabels.NONE) }
         }
         OptionGroupTitle(R.string.view_density)
         OptionRow(R.string.view_comfortable, R.string.view_comfortable_note, options.density == ListDensity.COMFORTABLE) {
-          set(options.copy(density = ListDensity.COMFORTABLE))
+          set { it.copy(density = ListDensity.COMFORTABLE) }
         }
         OptionRow(R.string.view_compact, R.string.view_compact_note, options.density == ListDensity.COMPACT) {
-          set(options.copy(density = ListDensity.COMPACT))
+          set { it.copy(density = ListDensity.COMPACT) }
         }
         OptionGroupTitle(R.string.view_albums)
         OptionRow(R.string.view_grid, R.string.view_grid_note, options.albums == AlbumView.GRID) {
-          set(options.copy(albums = AlbumView.GRID))
+          set { it.copy(albums = AlbumView.GRID) }
         }
         OptionRow(R.string.view_list, R.string.view_list_note, options.albums == AlbumView.LIST) {
-          set(options.copy(albums = AlbumView.LIST))
+          set { it.copy(albums = AlbumView.LIST) }
         }
       }
     },

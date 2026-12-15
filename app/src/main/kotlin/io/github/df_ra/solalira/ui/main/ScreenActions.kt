@@ -1,6 +1,10 @@
 package io.github.df_ra.solalira.ui.main
 
+import android.graphics.Bitmap
+import io.github.df_ra.solalira.data.AppPalette
+import io.github.df_ra.solalira.data.ArtworkRequest
 import io.github.df_ra.solalira.data.Song
+import io.github.df_ra.solalira.data.ViewOptions
 import io.github.df_ra.solalira.playback.QueueEntry
 
 /** Everything the screens can ask for. The default values do nothing (previews and tests). */
@@ -51,8 +55,8 @@ internal class ScreenActions(
   val onSetGenre: (List<Song>, String) -> Unit = { _, _ -> },
   val onEditTags: (Song, TagEdit) -> Unit = { _, _ -> },
   val onHide: (List<Song>) -> Unit = {},
-  /** Opens the photo picker to choose the cover of those songs (an album). */
-  val onPickCover: (List<Song>) -> Unit = {},
+  /** Opens the photo picker to choose the cover of the album with that key. */
+  val onPickCover: (String) -> Unit = {},
   val onRemoveCover: (List<Song>) -> Unit = {},
   val onUnhide: (Song) -> Unit = {},
   // Files
@@ -60,6 +64,14 @@ internal class ScreenActions(
   /** Asks the system to delete the file; Android shows its own confirmation. */
   val onDeleteFile: (Song) -> Unit = {},
   val onRescan: () -> Unit = {},
+  // Covers
+  /** The cover if it is already in memory. */
+  val cachedArtwork: (ArtworkRequest) -> Bitmap? = { null },
+  /** The cover, read if needed; null if there is none. */
+  val loadArtwork: suspend (ArtworkRequest) -> Bitmap? = { null },
+  // Settings
+  val onSetPalette: (AppPalette) -> Unit = {},
+  val onSetView: ((ViewOptions) -> ViewOptions) -> Unit = {},
   // Outside the app
   val onOpenPrivacyPolicy: () -> Unit = {},
 )

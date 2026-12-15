@@ -5,10 +5,8 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Build
-import android.os.Environment
 import android.provider.MediaStore
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -100,28 +98,26 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.NavKey
 import io.github.df_ra.solalira.R
+import io.github.df_ra.solalira.data.AppPalette
 import io.github.df_ra.solalira.data.DUPLICATES_KEY
 import io.github.df_ra.solalira.data.FAVORITES_KEY
-import io.github.df_ra.solalira.data.FileCoverStore
 import io.github.df_ra.solalira.data.HIDDEN_KEY
 import io.github.df_ra.solalira.data.Library
-import io.github.df_ra.solalira.data.MediaStoreSongRepository
 import io.github.df_ra.solalira.data.PlaylistData
 import io.github.df_ra.solalira.data.Song
 import io.github.df_ra.solalira.data.SongGroup
-import io.github.df_ra.solalira.data.SqlitePlaylistRepository
-import io.github.df_ra.solalira.data.favoritesGroup
+import io.github.df_ra.solalira.data.ViewOptions
+import io.github.df_ra.solalira.data.AlbumView
+import io.github.df_ra.solalira.data.ListDensity
+import io.github.df_ra.solalira.data.NavLabels
+import io.github.df_ra.solalira.data.NavStyle
+import io.github.df_ra.solalira.data.MusicMenu
 import io.github.df_ra.solalira.data.formatDuration
-import io.github.df_ra.solalira.data.playlistGroup
-import io.github.df_ra.solalira.data.playlistIdOf
-import io.github.df_ra.solalira.data.resolveGroup
-import io.github.df_ra.solalira.data.searchSongs
 import io.github.df_ra.solalira.playback.DEFAULT_PLAYBACK_SPEED
 import io.github.df_ra.solalira.playback.EqualizerState
-import io.github.df_ra.solalira.playback.Media3PlaybackController
 import io.github.df_ra.solalira.playback.PlaybackState
 import io.github.df_ra.solalira.playback.isSameSpeed
-import io.github.df_ra.solalira.playback.songUri
+import io.github.df_ra.solalira.data.songUri
 import io.github.df_ra.solalira.ui.theme.SolaLiraTheme
 import kotlinx.coroutines.delay
 
@@ -159,50 +155,28 @@ private fun openPrivacyPolicy(context: Context) {
   runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(PRIVACY_POLICY_URL))) }
 }
 
-/**
- * Asks the system to reindex the music and downloads folders, and reports when it is done.
- * It makes freshly copied files show up.
- */
-private fun rescanMedia(context: Context, onDone: () -> Unit) {
-  val folders =
-    listOf(Environment.DIRECTORY_MUSIC, Environment.DIRECTORY_DOWNLOADS).map {
-      Environment.getExternalStoragePublicDirectory(it).path
-    }
-  var pending = folders.size
-  val mainExecutor = ContextCompat.getMainExecutor(context)
-  MediaScannerConnection.scanFile(context.applicationContext, folders.toTypedArray(), null) { _, _ ->
-    mainExecutor.execute {
-      pending--
-      if (pending == 0) onDone()
-    }
-  }
-}
-
 @Suppress("UNUSED_PARAMETER")
 @Composable
 fun MainScreen(
   onItemClick: (NavKey) -> Unit,
+  settings: SettingsViewModel,
   modifier: Modifier = Modifier,
 ) {
   val context = LocalContext.current
-  val appContext = context.applicationContext
-  val viewModel: MainScreenViewModel = viewModel {
-    val database = SqlitePlaylistRepository(appContext)
-    MainScreenViewModel(
-      MediaStoreSongRepository(appContext.contentResolver),
-      Media3PlaybackController(appContext),
-      database,
-      database,
-      FileCoverStore(appContext),
-    )
-  }
+  val viewModel: MainScreenViewModel = viewModel(factory = mainScreenViewModelFactory(context))
   val uiState by viewModel.uiState.collectAsStateWithLifecycle()
   val browsing by viewModel.browsing.collectAsStateWithLifecycle()
   val playlists by viewModel.playlists.collectAsStateWithLifecycle()
+  val openGroup by viewModel.openGroup.collectAsStateWithLifecycle()
+  val searchResults by viewModel.searchResults.collectAsStateWithLifecycle()
+  val favoriteSongs by viewModel.favoriteSongs.collectAsStateWithLifecycle()
+  val playlistSongs by viewModel.playlistSongs.collectAsStateWithLifecycle()
+  val currentSong by viewModel.currentSong.collectAsStateWithLifecycle()
   val playbackState by viewModel.playbackState.collectAsStateWithLifecycle()
   val equalizer by viewModel.equalizer.collectAsStateWithLifecycle()
   val sleepTimerEndsAt by viewModel.sleepTimerEndsAt.collectAsStateWithLifecycle()
-  val view by ViewSettings.options.collectAsStateWithLifecycle()
+  val palette by settings.palette.collectAsStateWithLifecycle()
+  val view by settings.view.collectAsStateWithLifecycle()
   var permissionDenied by rememberSaveable { mutableStateOf(false) }
 
   val permissionLauncher =
@@ -211,12 +185,10 @@ fun MainScreen(
       if (granted) viewModel.loadSongs()
     }
 
-  // System photo picker: it needs no permissions. Remembers which album it was opened for.
-  var coverTarget by remember { mutableStateOf<List<Song>>(emptyList()) }
+  // System photo picker: it needs no permissions.
   val coverPicker =
     rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-      if (uri != null && coverTarget.isNotEmpty()) viewModel.onSetCover(coverTarget, uri.toString())
-      coverTarget = emptyList()
+      viewModel.onCoverPicked(uri?.toString())
     }
 
   // The system shows its own confirmation before deleting a file.
@@ -277,8 +249,8 @@ fun MainScreen(
       onSetGenre = viewModel::onSetGenre,
       onEditTags = viewModel::onEditTags,
       onHide = viewModel::onHide,
-      onPickCover = { songs ->
-        coverTarget = songs
+      onPickCover = { groupKey ->
+        viewModel.onPickCoverFor(groupKey)
         coverPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
       },
       onRemoveCover = viewModel::onRemoveCover,
@@ -286,14 +258,15 @@ fun MainScreen(
       onShare = { song -> shareSong(context, song) },
       onDeleteFile = { song ->
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-          val request = MediaStore.createDeleteRequest(appContext.contentResolver, listOf(songUri(song.id)))
+          val request = MediaStore.createDeleteRequest(context.contentResolver, listOf(songUri(song.id)))
           deleteLauncher.launch(IntentSenderRequest.Builder(request.intentSender).build())
         }
       },
-      onRescan = {
-        ArtCache.forgetMissing()
-        rescanMedia(appContext) { viewModel.loadSongs() }
-      },
+      onRescan = viewModel::onRescan,
+      cachedArtwork = viewModel::cachedArtwork,
+      loadArtwork = viewModel::loadArtwork,
+      onSetPalette = settings::onPaletteChange,
+      onSetView = settings::onViewChange,
       onOpenPrivacyPolicy = { openPrivacyPolicy(context) },
     )
   }
@@ -305,10 +278,16 @@ fun MainScreen(
     modifier = modifier,
     browsing = browsing,
     playlists = playlists,
+    openGroup = openGroup,
+    searchResults = searchResults,
+    favoriteSongs = favoriteSongs,
+    playlistSongs = playlistSongs,
+    currentSong = currentSong,
     playbackState = playbackState,
     equalizer = equalizer,
     sleepTimerEndsAt = sleepTimerEndsAt,
     actions = actions,
+    palette = palette,
     view = view,
   )
 }
@@ -322,37 +301,36 @@ internal fun MainScreen(
   modifier: Modifier = Modifier,
   browsing: Browsing = Browsing(),
   playlists: PlaylistData = PlaylistData(),
+  /** The open album, artist, folder, playlist...; null on the sections. */
+  openGroup: OpenGroup? = null,
+  /** What the search found; null when nothing is being searched. */
+  searchResults: SearchResults? = null,
+  favoriteSongs: SongGroup = NO_FAVORITES,
+  playlistSongs: List<PlaylistWithSongs> = emptyList(),
+  currentSong: CurrentSong? = null,
   playbackState: PlaybackState = PlaybackState(),
   equalizer: EqualizerState? = null,
   sleepTimerEndsAt: Long? = null,
   actions: ScreenActions = ScreenActions(),
+  palette: AppPalette = AppPalette.entries.first(),
   view: ViewOptions = ViewOptions(),
 ) {
   val library = (uiState as? MainScreenUiState.Success)?.library
-  val openGroup =
-    remember(browsing.openKey, library, playlists) {
-      val key = browsing.openKey
-      if (key == null || library == null) null else resolveGroup(key, library, playlists)
-    }
-  val openPlaylist =
-    openGroup?.let { group -> playlists.playlists.firstOrNull { it.id == playlistIdOf(group.key) } }
   var dialog by remember { mutableStateOf<LibraryDialog?>(null) }
-  val favorites = remember(playlists.favorites) { playlists.favorites.toSet() }
   val focusManager = LocalFocusManager.current
   // Cover chosen for the song that is playing, if its album has one.
-  val currentCover =
-    remember(library, playbackState.currentSongId) {
-      library?.songs?.firstOrNull { it.id == playbackState.currentSongId }?.customCover
-    }
+  val currentCover = currentSong?.song?.customCover
 
   // Before the overlays: the speed dialog also opens from the Now playing screen.
   dialog?.let {
     LibraryDialogHost(
       dialog = it,
       playlists = playlists,
-      genres = remember(library) { library?.genres?.mapNotNull { group -> group.title }.orEmpty() },
+      genres = library?.genreNames.orEmpty(),
       sleepTimerEndsAt = sleepTimerEndsAt,
       playbackSpeed = playbackState.speed,
+      palette = palette,
+      view = view,
       actions = actions,
       onDialog = { next ->
         dialog = next
@@ -365,13 +343,9 @@ internal fun MainScreen(
   when (browsing.overlay) {
     Overlay.NOW_PLAYING ->
       if (playbackState.currentSongId != null) {
-        val currentPath =
-          remember(library, playbackState.currentSongId) {
-            library?.songs?.firstOrNull { it.id == playbackState.currentSongId }?.path
-          }
         NowPlayingScreen(
           state = playbackState,
-          isFavorite = currentPath in favorites,
+          isFavorite = currentSong?.isFavorite == true,
           actions = actions,
           modifier = modifier,
           customCover = currentCover,
@@ -407,7 +381,7 @@ internal fun MainScreen(
             }
             Text(
               text =
-                if (openGroup == null) stringResource(R.string.app_name) else groupTitle(openGroup),
+                if (openGroup == null) stringResource(R.string.app_name) else groupTitle(openGroup.group),
               maxLines = 1,
               overflow = TextOverflow.Ellipsis,
               // Heading: the screen reader can jump straight to it.
@@ -431,7 +405,8 @@ internal fun MainScreen(
               if (openGroup == null) {
                 LibraryMenu(library, sleepTimerEndsAt != null, playbackState.speed, actions, close) { dialog = it }
               } else {
-                GroupMenu(openGroup, actions, close) { dialog = it }
+                GroupMenu(openGroup.group, actions, close) { dialog = it }
+                val openPlaylist = openGroup.playlist
                 if (openPlaylist != null) {
                   MenuItem(R.string.rename_playlist) { close(); dialog = LibraryDialog.Rename(openPlaylist) }
                   MenuItem(R.string.delete_playlist) { close(); dialog = LibraryDialog.Delete(openPlaylist) }
@@ -465,22 +440,23 @@ internal fun MainScreen(
           val rows =
             SongRows(
               currentSongId = playbackState.currentSongId,
-              favorites = favorites,
-              groupKey = openGroup?.key,
+              favorites = playlists.favoritePaths,
+              groupKey = openGroup?.group?.key,
+              playlistId = openGroup?.playlist?.id,
               density = view.density,
               actions = actions,
               onDialog = { dialog = it },
             )
           if (openGroup != null) {
-            if (openGroup.songs.isEmpty()) {
-              Centered { Text(stringResource(emptyMessage(openGroup.key)), textAlign = TextAlign.Center) }
+            if (openGroup.group.songs.isEmpty()) {
+              Centered { Text(stringResource(emptyMessage(openGroup.group.key)), textAlign = TextAlign.Center) }
             } else {
-              SongList(openGroup.songs, rows)
+              SongList(openGroup.group.songs, rows)
             }
           } else if (uiState.library.songs.isEmpty() && uiState.library.hidden.isEmpty()) {
             Centered { Text(stringResource(R.string.no_songs)) }
           } else {
-            LibraryContent(uiState.library, playlists, browsing, view, rows, actions) { dialog = it }
+            LibraryContent(uiState.library, favoriteSongs, playlistSongs, searchResults, browsing, view, rows, actions) { dialog = it }
           }
         }
       }
@@ -542,13 +518,13 @@ private fun GroupMenu(group: SongGroup, actions: ScreenActions, close: () -> Uni
   if (group.songs.isEmpty()) return
   MenuItem(R.string.shuffle_group) { close(); actions.onShuffleAll(group.songs) }
   if (group.key.startsWith("album:")) {
-    MenuItem(R.string.pick_cover) { close(); actions.onPickCover(group.songs) }
-    if (group.songs.any { it.customCover != null }) {
+    MenuItem(R.string.pick_cover) { close(); actions.onPickCover(group.key) }
+    if (group.hasCustomCover) {
       MenuItem(R.string.remove_cover) { close(); actions.onRemoveCover(group.songs) }
     }
   }
   if (group.key != HIDDEN_KEY) {
-    MenuItem(R.string.assign_genre) { close(); onDialog(LibraryDialog.Genre(group.songs)) }
+    MenuItem(R.string.assign_genre) { close(); onDialog(LibraryDialog.Genre(group)) }
     MenuItem(R.string.hide_group) { close(); actions.onHide(group.songs) }
   }
 }
@@ -559,19 +535,20 @@ internal class SongRows(
   val favorites: Set<String>,
   /** Key of the open group, if the rows belong to one; it changes the menu options. */
   val groupKey: String?,
+  /** Id of the open playlist, if the rows belong to one. */
+  val playlistId: Long?,
   val density: ListDensity,
   val actions: ScreenActions,
   val onDialog: (LibraryDialog) -> Unit,
-) {
-  /** The same rows, shown inside the group [key]. */
-  fun inGroup(key: String) = SongRows(currentSongId, favorites, key, density, actions, onDialog)
-}
+)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun LibraryContent(
   library: Library,
-  playlists: PlaylistData,
+  favoriteSongs: SongGroup,
+  playlistSongs: List<PlaylistWithSongs>,
+  searchResults: SearchResults?,
   browsing: Browsing,
   view: ViewOptions,
   rows: SongRows,
@@ -610,12 +587,11 @@ private fun LibraryContent(
       },
     )
 
-    if (browsing.query.isNotBlank()) {
-      val results = remember(library.songs, browsing.query) { searchSongs(library.songs, browsing.query) }
-      if (results.isEmpty()) {
-        Centered { Text(stringResource(R.string.no_results, browsing.query.trim())) }
+    if (searchResults != null) {
+      if (searchResults.songs.isEmpty()) {
+        Centered { Text(stringResource(R.string.no_results, searchResults.query)) }
       } else {
-        SongList(results, rows)
+        SongList(searchResults.songs, rows)
       }
       return@Column
     }
@@ -638,13 +614,12 @@ private fun LibraryContent(
       LibraryTab.ARTISTS -> GroupList(library.artists, actions, onDialog, icon = R.drawable.ic_person)
       LibraryTab.GENRES -> GroupList(library.genres, actions, onDialog, icon = R.drawable.ic_label)
       LibraryTab.FOLDERS -> GroupList(library.folders, actions, onDialog, icon = R.drawable.ic_folder)
-      LibraryTab.PLAYLISTS -> PlaylistsTab(library, playlists, actions, onDialog)
+      LibraryTab.PLAYLISTS -> PlaylistsTab(playlistSongs, actions, onDialog)
       LibraryTab.FAVORITES -> {
-        val favorites = remember(library, playlists.favorites) { favoritesGroup(library, playlists) }
-        if (favorites.songs.isEmpty()) {
+        if (favoriteSongs.songs.isEmpty()) {
           Centered { Text(stringResource(R.string.empty_favorites), textAlign = TextAlign.Center) }
         } else {
-          SongList(favorites.songs, rows.inGroup(FAVORITES_KEY))
+          SongList(favoriteSongs.songs, rows)
         }
       }
     }
@@ -867,7 +842,7 @@ private fun SongRow(song: Song, shownSongs: List<Song>, rows: SongRows) {
       } else {
         {
           Box(contentAlignment = Alignment.Center) {
-            Thumbnail(song.id, song.albumId, seed = song.album ?: song.title, customCover = song.customCover)
+            Thumbnail(song.id, song.albumId, seed = song.album ?: song.title, actions = actions, customCover = song.customCover)
             if (isCurrent) NowPlayingBadge()
           }
         }
@@ -949,7 +924,7 @@ private fun SongRow(song: Song, shownSongs: List<Song>, rows: SongRows) {
 @Composable
 private fun SongMenu(song: Song, isFavorite: Boolean, rows: SongRows, close: () -> Unit) {
   val actions = rows.actions
-  val playlistId = rows.groupKey?.let(::playlistIdOf)
+  val playlistId = rows.playlistId
   if (rows.groupKey == HIDDEN_KEY) {
     MenuItem(R.string.unhide) { close(); actions.onUnhide(song) }
     MenuItem(R.string.details) { close(); rows.onDialog(LibraryDialog.Details(song)) }
@@ -1033,7 +1008,7 @@ private fun GroupList(
           group.key.startsWith("album:") -> group.subtitle ?: stringResource(R.string.unknown_artist)
           else -> group.subtitle
         }
-      val first = group.songs.firstOrNull()
+      val first = group.coverSong
       GroupRow(
         title = groupTitle(group),
         detail = detail,
@@ -1042,7 +1017,7 @@ private fun GroupList(
         leading =
           when {
             showArt && first != null ->
-              ({ Thumbnail(first.id, first.albumId, seed = first.album ?: first.title, customCover = first.customCover) })
+              ({ Thumbnail(first.id, first.albumId, seed = first.album ?: first.title, actions = actions, customCover = first.customCover) })
             icon != null -> ({ GroupIcon(icon) })
             else -> null
           },
@@ -1065,7 +1040,7 @@ private fun GroupGrid(groups: List<SongGroup>, actions: ScreenActions, onDialog:
     verticalArrangement = Arrangement.spacedBy(12.dp),
   ) {
     gridItems(groups, key = { it.key }) { group ->
-      val first = group.songs.firstOrNull()
+      val first = group.coverSong
       val detail =
         if (group.isVariousArtists) stringResource(R.string.various_artists)
         else group.subtitle ?: stringResource(R.string.unknown_artist)
@@ -1077,6 +1052,7 @@ private fun GroupGrid(groups: List<SongGroup>, actions: ScreenActions, onDialog:
             songId = first.id,
             albumId = first.albumId,
             seed = first.album ?: first.title,
+            actions = actions,
             modifier = Modifier.fillMaxWidth().aspectRatio(1f),
             customCover = first.customCover,
           )
@@ -1101,8 +1077,7 @@ private fun GroupGrid(groups: List<SongGroup>, actions: ScreenActions, onDialog:
 
 @Composable
 private fun PlaylistsTab(
-  library: Library,
-  playlists: PlaylistData,
+  playlistSongs: List<PlaylistWithSongs>,
   actions: ScreenActions,
   onDialog: (LibraryDialog) -> Unit,
 ) {
@@ -1114,8 +1089,7 @@ private fun PlaylistsTab(
         headlineContent = { Text(stringResource(R.string.new_playlist)) },
       )
     }
-    items(playlists.playlists, key = { it.id }) { playlist ->
-      val group = remember(library, playlist) { playlistGroup(library, playlist) }
+    items(playlistSongs, key = { it.playlist.id }) { (playlist, group) ->
       GroupRow(
         title = playlist.name,
         detail = null,
@@ -1130,7 +1104,7 @@ private fun PlaylistsTab(
         },
       )
     }
-    if (playlists.playlists.isEmpty()) {
+    if (playlistSongs.isEmpty()) {
       item(key = "empty") {
         Text(
           text = stringResource(R.string.no_playlists_yet),
@@ -1177,7 +1151,7 @@ private fun MiniPlayer(
         ) {
           // The negative key avoids clashing with a real album id in the cover cache.
           state.currentSongId?.let {
-            Thumbnail(songId = it, albumId = -it - 1, seed = state.album ?: state.title, customCover = customCover)
+            Thumbnail(songId = it, albumId = -it - 1, seed = state.album ?: state.title, actions = actions, customCover = customCover)
           }
           Column(modifier = Modifier.padding(start = 12.dp)) {
             Text(

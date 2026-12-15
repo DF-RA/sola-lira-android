@@ -12,7 +12,16 @@ data class SongGroup(
   /** Album with more than one artist (a compilation). */
   val isVariousArtists: Boolean = false,
   val songs: List<Song>,
-)
+) {
+  /** The song whose cover stands for the group. */
+  val coverSong: Song? = songs.firstOrNull()
+
+  /** True if the user chose a cover for the songs of the group. */
+  val hasCustomCover: Boolean = songs.any { it.customCover != null }
+
+  /** The genre all the songs share; null if they differ or have none. */
+  val sharedGenre: String? by lazy { songs.map { it.genre }.distinct().singleOrNull() }
+}
 
 /** The music on the phone, already classified. Computed once on load. */
 data class Library(
@@ -26,9 +35,13 @@ data class Library(
   /** Duplicate songs, with each group of copies together. */
   val duplicates: List<Song> = emptyList(),
 ) {
-  companion object {
-    val EMPTY = Library(emptyList(), emptyList(), emptyList(), emptyList())
+  /** By path; built when first needed, once for each library. */
+  val songsByPath: Map<String, Song> by lazy { songs.associateBy { it.path } }
 
+  /** The names of the genres that have one; built when first needed. */
+  val genreNames: List<String> by lazy { genres.mapNotNull { it.title } }
+
+  companion object {
     fun from(songs: List<Song>, hidden: List<Song> = emptyList()): Library =
       Library(
         songs = songs,

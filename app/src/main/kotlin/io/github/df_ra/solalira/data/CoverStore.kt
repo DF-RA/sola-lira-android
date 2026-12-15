@@ -10,20 +10,13 @@ import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** Covers chosen by the user. They are stored inside the app; the music files are not touched. */
+/** Keeps the image files of the covers the user chose, inside the app; the music files are not touched. */
 interface CoverStore {
   /** Copies the image at [imageUri] into the app, cropped to a square, and returns its name; null if it could not be read. */
   suspend fun importCover(imageUri: String): String?
 
   /** Deletes the stored covers that no song uses anymore. */
   suspend fun sweep(inUse: Set<String>)
-}
-
-/** For tests and previews: stores nothing. */
-object NoCoverStore : CoverStore {
-  override suspend fun importCover(imageUri: String): String? = null
-
-  override suspend fun sweep(inUse: Set<String>) = Unit
 }
 
 private const val MAX_SIDE_PX = 1024
